@@ -50,10 +50,10 @@ object BillImporter {
     private val alipayCategoryMap = mapOf(
         "餐饮美食" to "餐饮", "日用百货" to "购物", "生活服务" to "其他",
         "文化休闲" to "娱乐", "交通出行" to "交通", "教育培训" to "教育",
-        "服饰美容" to "购物", "数码家电" to "购物", "运动户外" to "娱乐",
+        "服饰美容" to "购物", "服饰装扮" to "购物", "数码家电" to "购物", "数码电器" to "购物", "运动户外" to "娱乐",
         "医疗健康" to "医疗", "家居家装" to "居住", "通讯物流" to "其他",
-        "住房物业" to "居住", "汽车服务" to "交通", "政务服务" to "其他",
-        "理财保险" to "理财", "商业服务" to "其他", "公益" to "其他",
+        "住房物业" to "居住", "汽车服务" to "交通", "爱车养车" to "交通", "美容美发" to "购物", "政务服务" to "其他",
+        "理财保险" to "理财", "投资理财" to "理财", "转账红包" to "人情", "商业服务" to "其他", "公益" to "其他",
         "退款" to "其他", "其他" to "其他"
     )
 
@@ -86,20 +86,26 @@ object BillImporter {
         return doParseAlipayContent(bytes, Charsets.UTF_8)
     }
 
-    private fun doParseAlipayContent(bytes: ByteArray, charset: Charset): List<ParsedBill> {
-        val results = mutableListOf<ParsedBill>()
-        val content = String(bytes, charset)
+    private fun doParseAlipayContent(bytes: ByteArray, charset: Charset): List<ParsedBill> =
+        parseAlipayCsvText(String(bytes, charset))
 
-        var headerFound = false
+    /**
+     * 支付宝回单存在多套列布局（含/不含"交易对方""商品说明"），
+     * 因此按表头名称定位列，缺失表头时回退到 12 列布局。
+     */
+    internal fun parseAlipayCsvText(content: String): List<ParsedBill> {
+        val results = mutableListOf<ParsedBill>()
+        var columns: AlipayColumns? = null
         for (line in content.lines()) {
             // 去掉 UTF-8 BOM 头
             val cleanLine = line.trimStart('\uFEFF')
-            if (!headerFound) {
+            if (columns == null) {
                 if (cleanLine.startsWith("交易时间,") || cleanLine.contains("交易时间,")) {
-                    headerFound = true
+                    columns = AlipayColumns.fromHeader(splitCsvLine(cleanLine))
                 }
                 continue
             }
+            val layout = columns
             if (cleanLine.isBlank() ||
                 cleanLine.startsWith("-") ||
                 cleanLine.startsWith("特别提示") ||
@@ -109,13 +115,15 @@ object BillImporter {
             ) continue
 
             val fields = splitCsvLine(cleanLine)
-            if (fields.size < 7) continue
+            // 只需保证版式用到的列都存在，不强制 12 列。
+            val requiredColumns = maxOf(layout.date, layout.category, layout.type, layout.amount)
+            if (fields.size <= requiredColumns) continue
 
-            val dateStr = fields.getOrElse(0) { "" }.trim()
-            val alipayCat = fields.getOrElse(1) { "" }.trim()
-            val productDesc = fields.getOrElse(4) { "" }.trim()
-            val typeStr = fields.getOrElse(5) { "" }.trim()
-            val amountStr = fields.getOrElse(6) { "" }.trim()
+            val dateStr = layout.value(fields, layout.date).trim()
+            val alipayCat = layout.value(fields, layout.category).trim()
+            val productDesc = layout.value(fields, layout.description).trim()
+            val typeStr = layout.value(fields, layout.type).trim()
+            val amountStr = layout.value(fields, layout.amount).trim()
                 .replace("¥", "").replace("￥", "").replace(",", "").trim()
 
             val type = when (typeStr) {
@@ -127,13 +135,46 @@ object BillImporter {
             val amount = amountStr.toDoubleOrNull() ?: continue
             if (amount <= 0) continue
 
-            val date = parseDate(dateStr, listOf(alipayDateFmt, alipayDateFmt2))
+            // 日期无法识别时跳过，避免把乱码行记成"今天"。
+            val date = parseDateOrNull(dateStr, listOf(alipayDateFmt, alipayDateFmt2)) ?: continue
             val category = alipayCategoryMap[alipayCat] ?: "其他"
             val note = productDesc.ifBlank { alipayCat }
 
             results.add(ParsedBill(date, amount, category, note, type))
         }
         return results
+    }
+
+    /** 支付宝 CSV 列位置；-1 表示该版式没有此列。 */
+    internal data class AlipayColumns(
+        val date: Int,
+        val category: Int,
+        val description: Int,
+        val type: Int,
+        val amount: Int,
+    ) {
+        fun value(fields: List<String>, index: Int): String =
+            if (index >= 0) fields.getOrElse(index) { "" } else ""
+
+        companion object {
+            /** 旧版（12 列）：交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,... */
+            private val LEGACY = AlipayColumns(0, 1, 4, 5, 6)
+
+            fun fromHeader(header: List<String>): AlipayColumns {
+                val names = header.map { it.trim().replace("\uFEFF", "") }
+                val type = names.indexOfFirst { it == "收/支" }
+                val amount = names.indexOfFirst { it == "金额" }
+                if (type < 0 || amount < 0) return LEGACY
+                val description = names.indexOfFirst { it == "商品说明" || it == "商品" }
+                return AlipayColumns(
+                    date = names.indexOfFirst { it == "交易时间" }.takeIf { it >= 0 } ?: 0,
+                    category = names.indexOfFirst { it == "交易分类" }.takeIf { it >= 0 } ?: 1,
+                    description = description,
+                    type = type,
+                    amount = amount,
+                )
+            }
+        }
     }
 
     /** 解析本APP完整导出（含账单 + 资产 + 流转） */
@@ -320,6 +361,15 @@ object BillImporter {
             workbook.close()
         }
         return results
+    }
+
+    internal fun parseDateOrNull(dateStr: String, formats: List<SimpleDateFormat>): Date? {
+        for (fmt in formats) {
+            try {
+                fmt.parse(dateStr.trim())?.let { return it }
+            } catch (_: Exception) {}
+        }
+        return null
     }
 
     private fun parseDate(dateStr: String, formats: List<SimpleDateFormat>): Date {
