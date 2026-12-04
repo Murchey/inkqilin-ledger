@@ -111,7 +111,8 @@ class MainActivity : ComponentActivity() {
                         // Let the first composition settle before enabling the
                         // lightweight navigation/card animations. This avoids
                         // competing with initial measurement and image decoding.
-                        delay(120)
+                        // 首次组合期间保持静态页面，避免动画与测量、JIT 编译重叠。
+                        delay(600)
                         enableStartupAnimations = true
                         // Keep the first screen structural while Room/Coil and
                         // Compose finish their initial work.
