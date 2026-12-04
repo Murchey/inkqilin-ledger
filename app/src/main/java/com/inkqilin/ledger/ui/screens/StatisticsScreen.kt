@@ -218,22 +218,33 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     val (assetValueChange, assetChangePercent, assetPeriodEndValue) = remember(
         allAssetFlows, allUserAssets, periodStartMs, periodEndMs, userAssetTotalValue
     ) {
-        val periodFlows = allAssetFlows.filter { it.date in periodStartMs..periodEndMs }
-        val netChange = periodFlows.sumOf { flow ->
-            when (flow.flowType) {
-                AssetFlowType.INCREASE -> flow.amount
-                AssetFlowType.DECREASE -> -flow.amount
-                AssetFlowType.REVALUATION -> {
-                    val prevFlow = allAssetFlows
-                        .filter { it.assetId == flow.assetId && it.date < flow.date }
-                        .maxByOrNull { it.date }
-                    val prevValue = prevFlow?.newValue
-                        ?: allUserAssets.find { it.id == flow.assetId }?.currentValue
-                        ?: 0.0
-                    flow.newValue - prevValue
+        val currentValueByAsset = allUserAssets.associate { it.id to it.currentValue }
+        val latestFlowByAsset = mutableMapOf<Long, AssetFlow>()
+        var netChange = 0.0
+
+        allAssetFlows
+            .sortedBy { it.date }
+            .groupBy { it.date }
+            .forEach { (date, flowsAtDate) ->
+                if (date in periodStartMs..periodEndMs) {
+                    flowsAtDate.forEach { flow ->
+                        netChange += when (flow.flowType) {
+                            AssetFlowType.INCREASE -> flow.amount
+                            AssetFlowType.DECREASE -> -flow.amount
+                            AssetFlowType.REVALUATION -> {
+                                val previousValue = latestFlowByAsset[flow.assetId]?.newValue
+                                    ?: currentValueByAsset[flow.assetId]
+                                    ?: 0.0
+                                flow.newValue - previousValue
+                            }
+                        }
+                    }
+                }
+                flowsAtDate.groupBy { it.assetId }.forEach { (assetId, sameAssetFlows) ->
+                    latestFlowByAsset[assetId] = sameAssetFlows.first()
                 }
             }
-        }
+
         val endValue = userAssetTotalValue
         val startValue = endValue - netChange
         val percent = if (startValue != 0.0) (netChange / startValue * 100) else 0.0
