@@ -256,26 +256,30 @@ internal fun BuildPeriodSummary(
 }
 
 internal fun BuildRecentExpenseTrend(allTransactions: List<Transaction>): List<Pair<String, Double>> {
-    val groups = mutableListOf<Pair<String, Double>>()
-    for (i in 6 downTo 0) {
-        val calendar = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -i)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val start = calendar.timeInMillis
-        val end = start + 86400000L
-        var sum = 0.0
-        allTransactions.forEach { transaction ->
-            if (transaction.type == TransactionType.EXPENSE && transaction.date in start until end) {
-                sum += transaction.amount
-            }
-        }
-        groups.add("${calendar.get(Calendar.DAY_OF_MONTH)}" to sum)
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
     }
-    return groups
+    val firstDay = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }
+    val sumsByDay = mutableMapOf<Int, Double>()
+    val transactionCalendar = Calendar.getInstance()
+
+    allTransactions.forEach { transaction ->
+        if (transaction.type == TransactionType.EXPENSE && transaction.date >= firstDay.timeInMillis) {
+            transactionCalendar.timeInMillis = transaction.date
+            val dayKey = transactionCalendar.get(Calendar.YEAR) * 1000 +
+                transactionCalendar.get(Calendar.DAY_OF_YEAR)
+            sumsByDay[dayKey] = (sumsByDay[dayKey] ?: 0.0) + transaction.amount
+        }
+    }
+
+    return (6 downTo 0).map { offset ->
+        val calendar = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
+        val dayKey = calendar.get(Calendar.YEAR) * 1000 + calendar.get(Calendar.DAY_OF_YEAR)
+        calendar.get(Calendar.DAY_OF_MONTH).toString() to (sumsByDay[dayKey] ?: 0.0)
+    }
 }
 
 internal fun BuildDayTransactionGroups(allTransactions: List<Transaction>, selectedYearMonth: Pair<Int, Int>): List<DayTransactionGroup> {
