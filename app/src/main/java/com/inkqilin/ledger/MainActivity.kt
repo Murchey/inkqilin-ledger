@@ -40,9 +40,11 @@ import com.inkqilin.ledger.util.ThemeManager
 import com.inkqilin.ledger.util.ThemeMode
 import com.inkqilin.ledger.util.UpdateInfo
 import com.inkqilin.ledger.widget.WidgetIntents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 下载 UI 状态 */
 private sealed class DownloadUiState {
@@ -116,7 +118,9 @@ class MainActivity : ComponentActivity() {
                         delay(300)
                         showStartupSkeleton = false
                         // 启动时清理历史 APK
-                        AppUpdateDownloader.cleanOldApks(context)
+                        withContext(Dispatchers.IO) {
+                            AppUpdateDownloader.cleanOldApks(context)
+                        }
                         // 为存量交易自动生成 UUID（去重依赖）
                         viewModel.backfillTransactionUuids()
                         // 为存量流转自动生成 UUID
@@ -200,7 +204,9 @@ class MainActivity : ComponentActivity() {
                         if (checkUpdateEnabled) {
                             delay(1200)
                             // 检查前先清理历史 APK
-                            AppUpdateDownloader.cleanOldApks(context)
+                            withContext(Dispatchers.IO) {
+                                AppUpdateDownloader.cleanOldApks(context)
+                            }
                             val result = AppUpdateChecker.checkForUpdate(context, updateRepo)
                             if (result != null) {
                                 updateInfo = result
@@ -211,7 +217,9 @@ class MainActivity : ComponentActivity() {
                     // 设置页手动「检查更新」：复用同一套更新弹窗
                     LaunchedEffect(Unit) {
                         viewModel.manualUpdateCheckTrigger.collect {
-                            AppUpdateDownloader.cleanOldApks(context)
+                            withContext(Dispatchers.IO) {
+                                AppUpdateDownloader.cleanOldApks(context)
+                            }
                             val result = AppUpdateChecker.checkForUpdate(context, viewModel.updateRepo.value)
                             if (result != null) {
                                 downloadState = DownloadUiState.Idle
