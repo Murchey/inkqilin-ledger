@@ -80,7 +80,7 @@ internal fun SettingsDisplaySection(
                         })
                     },
                     trailingContent = {
-                        var expanded by remember { mutableStateOf(false) }
+                        var expanded by rememberSaveable { mutableStateOf(false) }
                         Box {
                             TextButton(onClick = { expanded = true }) {
                                 Text("切换")
@@ -143,7 +143,7 @@ internal fun SettingsDisplaySection(
                         Spacer(modifier = Modifier.height(12.dp))
                         val currentPrimary = MaterialTheme.colorScheme.primary
                         val currentHex = (customPrimaryColorHex ?: DEFAULT_PRIMARY_COLOR_HEX).lowercase()
-                        var showThemeColorPicker by remember { mutableStateOf(false) }
+                        var showThemeColorPicker by rememberSaveable { mutableStateOf(false) }
 
                         @Composable
                         fun PresetSwatchRow(
@@ -249,7 +249,7 @@ internal fun SettingsDisplaySection(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        var showHomeCardColorPicker by remember { mutableStateOf(false) }
+                        var showHomeCardColorPicker by rememberSaveable { mutableStateOf(false) }
 
                         @Composable
                         fun HomeCardSwatchRow(

@@ -130,13 +130,13 @@ internal fun SettingsFeatureSection(
         val updateRepo by viewModel.updateRepo.collectAsState()
         val githubRepo by viewModel.githubRepo.collectAsState()
         val proxyOptions = com.inkqilin.ledger.util.PROXY_SOURCES + "自定义"
-        var showProxyDropdown by remember { mutableStateOf(false) }
-        var showCustomProxyInput by remember { mutableStateOf(false) }
-        var customProxyUrl by remember { mutableStateOf("") }
-        var showUpdateRepoDialog by remember { mutableStateOf(false) }
-        var updateRepoInput by remember { mutableStateOf(updateRepo) }
-        var showGithubRepoDialog by remember { mutableStateOf(false) }
-        var githubRepoInput by remember { mutableStateOf(githubRepo) }
+        var showProxyDropdown by rememberSaveable { mutableStateOf(false) }
+        var showCustomProxyInput by rememberSaveable { mutableStateOf(false) }
+        var customProxyUrl by rememberSaveable { mutableStateOf("") }
+        var showUpdateRepoDialog by rememberSaveable { mutableStateOf(false) }
+        var updateRepoInput by rememberSaveable { mutableStateOf(updateRepo) }
+        var showGithubRepoDialog by rememberSaveable { mutableStateOf(false) }
+        var githubRepoInput by rememberSaveable { mutableStateOf(githubRepo) }
 
         SettingsSectionHeader("更新检测", if (checkUpdateEnabled) "启动时自动检查" else "已关闭", expand("update")) { viewModel.toggleSettingsExpand("update") }
         SettingsDrawer(visible = expand("update")) {
