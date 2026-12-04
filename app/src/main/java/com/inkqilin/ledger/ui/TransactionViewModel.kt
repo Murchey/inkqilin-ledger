@@ -105,7 +105,7 @@ class TransactionViewModel(
     }
 
     /** 设置页滚动位置：Tab 重建时一并保住 */
-    val settingsScrollState = androidx.compose.foundation.ScrollState(0)
+    val settingsScrollState = androidx.compose.foundation.lazy.LazyListState()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {

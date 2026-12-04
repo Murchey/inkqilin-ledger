@@ -257,9 +257,15 @@ fun SettingsScreen(
     var showHomeBgSheet by rememberSaveable { mutableStateOf(false) }
     var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     var showStorageSheet by rememberSaveable { mutableStateOf(false) }
+    val renQingEnabled by renQingViewModel.renQingEnabled.collectAsState()
     // exportProgressState / importProgress 见函数开头（exportLauncher 需要先声明）
 
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(viewModel.settingsScrollState).padding(horizontal = 24.dp, vertical = 16.dp)) {
+    LazyColumn(
+        state = viewModel.settingsScrollState,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+    ) {
+        item(key = "settings_app") {
         // region 1. 应用版本
         SettingsSectionHeader("应用版本", if (appMode == AppMode.SMART) "智能版" else "基础版", appSectionExpanded) { viewModel.toggleSettingsExpand("app", true) }
         SettingsDrawer(visible = appSectionExpanded) {
@@ -324,12 +330,16 @@ fun SettingsScreen(
         }
         }
         // endregion
+        }
 
+        item(key = "settings_widgets") {
         SettingsSectionHeader("桌面小组件", "余额显示与刷新", widgetSectionExpanded) { viewModel.toggleSettingsExpand("widget") }
         SettingsDrawer(visible = widgetSectionExpanded) {
             WidgetSettingsPanel(viewModel)
         }
+        }
 
+        item(key = "settings_display") {
         SettingsDisplaySection(
             viewModel = viewModel,
             themeMode = themeMode,
@@ -339,6 +349,9 @@ fun SettingsScreen(
             homeCardColorHex = homeCardColorHex,
             onShowHomeBgSheet = { showHomeBgSheet = true },
         )
+        }
+
+        item(key = "settings_categories") {
         SettingsSectionHeader("分类管理", "账单分类与自动分类规则", categorySectionExpanded) { viewModel.toggleSettingsExpand("category") }
         SettingsDrawer(visible = categorySectionExpanded) {
         Card(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
@@ -360,7 +373,9 @@ fun SettingsScreen(
         }
 
         }
-        val renQingEnabled by renQingViewModel.renQingEnabled.collectAsState()
+        }
+
+        item(key = "settings_features") {
         SettingsFeatureSection(
             viewModel = viewModel,
             renQingViewModel = renQingViewModel,
@@ -374,6 +389,9 @@ fun SettingsScreen(
             ocrApiKey = ocrApiKey,
             harmonyCompatMode = harmonyCompatMode,
         )
+        }
+
+        item(key = "settings_data") {
         SettingsSectionHeader("数据管理", "导入、导出与数据备份", dataSectionExpanded) { viewModel.toggleSettingsExpand("data") }
         SettingsDrawer(visible = dataSectionExpanded) {
         Card(modifier = Modifier.fillMaxWidth(), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
@@ -605,7 +623,9 @@ fun SettingsScreen(
             }
         }
         }
+        }
 
+        item(key = "settings_about") {
         // 一级节点：关于（与数据管理等分区同级）
         val aboutSectionExpanded = expand("about")
         SettingsSectionHeader(
@@ -631,6 +651,7 @@ fun SettingsScreen(
 
         val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Spacer(modifier = Modifier.height(safeAreaBottom + floatingContentBottomInset))
+        }
     }
 
     // 关于抽屉
