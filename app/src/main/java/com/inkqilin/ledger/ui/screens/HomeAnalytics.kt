@@ -267,7 +267,10 @@ internal fun BuildRecentExpenseTrend(allTransactions: List<Transaction>): List<P
     val transactionCalendar = Calendar.getInstance()
 
     allTransactions.forEach { transaction ->
-        if (transaction.type == TransactionType.EXPENSE && transaction.date >= firstDay.timeInMillis) {
+        if (transaction.type == TransactionType.EXPENSE &&
+            transaction.date >= firstDay.timeInMillis &&
+            transaction.date < today.timeInMillis + 86400000L
+        ) {
             transactionCalendar.timeInMillis = transaction.date
             val dayKey = transactionCalendar.get(Calendar.YEAR) * 1000 +
                 transactionCalendar.get(Calendar.DAY_OF_YEAR)
