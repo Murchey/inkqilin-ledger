@@ -96,10 +96,7 @@ fun SettingsScreen(
     var exportProgressState by remember { mutableStateOf<ExportProgressState.Running?>(null) }
     val importProgress by viewModel.excelProgress.collectAsState()
     var exportFormat by remember { mutableStateOf(ExportFormat.EXCEL) }
-    val autoRecordEnabled by viewModel.autoRecordEnabled.collectAsState()
     val harmonyCompatMode by viewModel.harmonyCompatMode.collectAsState()
-    val ocrEnabled by viewModel.ocrEnabled.collectAsState()
-    val albumEnabled by viewModel.albumEnabled.collectAsState()
     val aiApiKey by viewModel.aiApiKey.collectAsState()
     val ocrApiKey by viewModel.ocrApiKey.collectAsState()
     val appMode by viewModel.appMode.collectAsState()
