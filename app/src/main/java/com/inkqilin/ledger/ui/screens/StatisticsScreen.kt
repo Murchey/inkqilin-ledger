@@ -391,6 +391,32 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         }
         val groups = mutableListOf<Pair<String, Double>>()
         val isSubFiltered = selectedSubFilter != null || selectedWeekOffset != null
+        val chartTransactions = if (isSubFiltered) subFiltered else filteredByPeriod
+        val amountByDay = mutableMapOf<Int, Double>()
+        val amountByMonth = mutableMapOf<Int, Double>()
+        val transactionCalendar = Calendar.getInstance()
+        chartTransactions.forEach { transaction ->
+            if (transaction.type == selectedType && currencyFilter(transaction)) {
+                transactionCalendar.timeInMillis = transaction.date
+                val dayKey = transactionCalendar.get(Calendar.YEAR) * 1000 +
+                    transactionCalendar.get(Calendar.DAY_OF_YEAR)
+                val monthKey = transactionCalendar.get(Calendar.YEAR) * 100 +
+                    transactionCalendar.get(Calendar.MONTH)
+                amountByDay[dayKey] = (amountByDay[dayKey] ?: 0.0) + transaction.amount
+                amountByMonth[monthKey] = (amountByMonth[monthKey] ?: 0.0) + transaction.amount
+            }
+        }
+
+        fun amountForDay(start: Long): Double {
+            transactionCalendar.timeInMillis = start
+            val dayKey = transactionCalendar.get(Calendar.YEAR) * 1000 +
+                transactionCalendar.get(Calendar.DAY_OF_YEAR)
+            return amountByDay[dayKey] ?: 0.0
+        }
+
+        fun amountForMonth(year: Int, month: Int): Double {
+            return amountByMonth[year * 100 + month] ?: 0.0
+        }
 
         when {
             // 本年 + 子筛选某月 → 该月每日
@@ -407,8 +433,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                     }
                     val start = c.timeInMillis
-                    val end = start + 86400000L
-                    val sum = subFiltered.filter { it.type == selectedType && currencyFilter(it) && it.date in start until end }.sumOf { it.amount }
+                    val sum = amountForDay(start)
                     groups.add("$day" to sum)
                 }
             }
@@ -426,8 +451,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 val startMs = weekStart.timeInMillis
                 for (i in 0..6) {
                     val start = startMs + i * 86400000L
-                    val end = start + 86400000L
-                    val sum = subFiltered.filter { it.type == selectedType && currencyFilter(it) && it.date in start until end }.sumOf { it.amount }
+                    val sum = amountForDay(start)
                     val dayOfWeek = Calendar.getInstance().apply { timeInMillis = start }.get(Calendar.DAY_OF_WEEK)
                     val dayIdx = if (dayOfWeek == Calendar.SUNDAY) 0 else dayOfWeek - Calendar.SUNDAY
                     groups.add(dayNames[dayIdx] to sum)
@@ -444,8 +468,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 }
                 for (i in 0..6) {
                     val start = c.timeInMillis
-                    val end = start + 86400000L
-                    val sum = filteredByPeriod.filter { it.type == selectedType && currencyFilter(it) && it.date in start until end }.sumOf { it.amount }
+                    val sum = amountForDay(start)
                     groups.add(dayNames[i] to sum)
                     c.add(Calendar.DAY_OF_YEAR, 1)
                 }
@@ -460,8 +483,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                     }
                     val start = c.timeInMillis
-                    val end = start + 86400000L
-                    val sum = filteredByPeriod.filter { it.type == selectedType && currencyFilter(it) && it.date in start until end }.sumOf { it.amount }
+                    val sum = amountForDay(start)
                     groups.add("$day" to sum)
                 }
             }
@@ -472,10 +494,8 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
                         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                     }
-                    val start = c.timeInMillis
+                    val sum = amountForMonth(c.get(Calendar.YEAR), month - 1)
                     c.set(Calendar.MONTH, month)
-                    val end = c.timeInMillis
-                    val sum = filteredByPeriod.filter { it.type == selectedType && currencyFilter(it) && it.date in start until end }.sumOf { it.amount }
                     groups.add("${month}月" to sum)
                 }
             }
@@ -487,8 +507,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
                 while (cal.timeInMillis <= endDate) {
                     val start = cal.timeInMillis
-                    val end = start + 86400000L
-                    val sum = filteredByPeriod.filter { it.type == selectedType && currencyFilter(it) && it.date in start until end }.sumOf { it.amount }
+                    val sum = amountForDay(start)
                     groups.add(sdf.format(Date(start)) to sum)
                     cal.add(Calendar.DAY_OF_YEAR, 1)
                 }
