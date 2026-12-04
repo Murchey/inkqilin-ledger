@@ -113,6 +113,12 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         selectedWeekOffset = null
     }
 
+    // 非当前页只保留占位内容，避免 Pager 过渡期间执行全量统计计算。
+    if (!isActive) {
+        StatisticsLoadingSkeleton()
+        return
+    }
+
     if (showStartDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = startDate)
         AppleDatePickerDialog(

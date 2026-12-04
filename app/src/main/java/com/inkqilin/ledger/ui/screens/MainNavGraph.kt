@@ -134,7 +134,7 @@ internal fun MainNavGraph(
                     key = { page ->
                         bottomItemsState.value.getOrNull(page)?.route ?: "pending_page_$page"
                     },
-                    beyondBoundsPageCount = 1
+                    // 只组合当前页，避免首页打开时提前构建统计和设置页面。
                 ) { page ->
                     // 列表缩短时，丢弃上一轮测量中已经失效的页面。
                     val pageRoute = bottomItemsState.value.getOrNull(page)?.route

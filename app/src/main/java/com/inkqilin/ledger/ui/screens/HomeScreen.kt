@@ -193,10 +193,12 @@ fun HomeScreen(
         }
     }
 
-    // 同步计算：produceState 首帧会给出空 HomeData，导致返回时列表结构先塌缩再撑开，滚动位置被夹掉
-    val homeData = remember(allTransactions, selectedYearMonth) {
-        if (allTransactions.isEmpty()) {
-            HomeData(isLoaded = true)
+    // 骨架阶段只保留轻量占位数据，避免首帧在主线程聚合全量账单。
+    // 数据准备完成后再计算首页汇总，避免“显示骨架但仍同步计算”的隐形卡顿。
+    val isDataLoading = showStartupSkeleton || !dataLoaded
+    val homeData = remember(allTransactions, selectedYearMonth, isDataLoading) {
+        if (isDataLoading || allTransactions.isEmpty()) {
+            HomeData(isLoaded = !isDataLoading)
         } else {
             val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
             val recentDays = BuildRecentExpenseTrend(allTransactions)
@@ -211,10 +213,6 @@ fun HomeScreen(
             )
         }
     }
-    // Hold the initial layout as skeleton blocks while the first composition,
-    // database flow and image requests settle. Empty data is still rendered as
-    // an empty state after this gate opens.
-    val isDataLoading = showStartupSkeleton || !dataLoaded
     val maxTrendValue = remember(homeData.recentDays) { homeData.recentDays.maxOfOrNull { it.second } ?: 1.0 }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     // 共享 shimmer 进度：骨架块不再各自开无限动画
