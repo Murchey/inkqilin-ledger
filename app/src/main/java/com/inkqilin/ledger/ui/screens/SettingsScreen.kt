@@ -653,9 +653,10 @@ fun SettingsScreen(
         )
     }
 
-    // 首页背景图抽屉
+    // 首页背景图抽屉只在打开时组合，避免设置页常驻订阅背景状态。
+    if (showHomeBgSheet) {
         SettingsHomeBgSheet(
-            show = showHomeBgSheet,
+            show = true,
             onDismiss = { showHomeBgSheet = false },
             viewModel = viewModel,
             homeBgImagePath = viewModel.homeBgImagePath.collectAsState().value,
@@ -667,6 +668,7 @@ fun SettingsScreen(
             onImportHomeBg = { },
             onClearHomeBg = { viewModel.clearHomeBackground() },
         )
+    }
 
     // 导出/导入 进度
     exportProgressState?.let { state ->
