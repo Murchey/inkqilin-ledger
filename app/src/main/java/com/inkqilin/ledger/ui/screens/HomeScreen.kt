@@ -46,6 +46,8 @@ import com.inkqilin.ledger.util.AppMode
 import androidx.core.graphics.toColorInt
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,25 +196,35 @@ fun HomeScreen(
     }
 
     // 骨架阶段只保留轻量占位数据，避免首帧在主线程聚合全量账单。
-    // 数据准备完成后再计算首页汇总，避免“显示骨架但仍同步计算”的隐形卡顿。
-    val isDataLoading = showStartupSkeleton || !dataLoaded
-    val homeData = remember(allTransactions, selectedYearMonth, isDataLoading) {
-        if (isDataLoading || allTransactions.isEmpty()) {
-            HomeData(isLoaded = !isDataLoading)
-        } else {
-            val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
-            val recentDays = BuildRecentExpenseTrend(allTransactions)
-            val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth)
-            val currencySummaries = BuildCurrencySummaries(periodSummary.transactions)
-            HomeData(
-                periodSummary = periodSummary,
-                recentDays = recentDays,
-                groupedTransactions = groupedTransactions,
-                currencySummaries = currencySummaries,
-                isLoaded = true
-            )
+    val startupLoading = showStartupSkeleton || !dataLoaded
+    var homeData by remember { mutableStateOf(HomeData()) }
+
+    // 首页汇总可能遍历全部账单，放到 Default 避免阻塞 Compose 主线程。
+    // 计算期间保留上一份结果，只有首次无结果时才显示骨架。
+    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading) {
+        if (!startupLoading) {
+            homeData = if (allTransactions.isEmpty()) {
+                HomeData(isLoaded = true)
+            } else {
+                withContext(Dispatchers.Default) {
+                    val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
+                    val recentDays = BuildRecentExpenseTrend(allTransactions)
+                    val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth)
+                    val currencySummaries = BuildCurrencySummaries(periodSummary.transactions)
+                    HomeData(
+                        periodSummary = periodSummary,
+                        recentDays = recentDays,
+                        groupedTransactions = groupedTransactions,
+                        currencySummaries = currencySummaries,
+                        isLoaded = true
+                    )
+                }
+            }
         }
     }
+
+    val isDataLoading = startupLoading ||
+        (allTransactions.isNotEmpty() && !homeData.isLoaded)
     val maxTrendValue = remember(homeData.recentDays) { homeData.recentDays.maxOfOrNull { it.second } ?: 1.0 }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     // 共享 shimmer 进度：骨架块不再各自开无限动画
