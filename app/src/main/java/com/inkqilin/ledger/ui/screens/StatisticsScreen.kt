@@ -384,13 +384,13 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             }
             TimePeriod.CUSTOM -> startDate to endDate
         }
-        val prevFiltered = transactions.filter { it.date in prevRange.first..prevRange.second }
-        val prevCurrency = if (effectiveCurrencyCode != null) {
-            prevFiltered.filter { it.currency == effectiveCurrencyCode }
-        } else {
-            prevFiltered
+        buildList {
+            transactions.forEach { transaction ->
+                if (transaction.date !in prevRange.first..prevRange.second) return@forEach
+                if (effectiveCurrencyCode != null && transaction.currency != effectiveCurrencyCode) return@forEach
+                if (transaction.type == selectedType) add(transaction)
+            }
         }
-        prevCurrency.filter { it.type == selectedType }
     }
 
     val previousTotal = previousPeriodTransactions.sumOf { it.amount }
