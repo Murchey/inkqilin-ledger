@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
                         // Compose finish their initial work.
                         delay(300)
                         showStartupSkeleton = false
+                        // 首屏稳定后再执行维护任务，避免数据库写入与首帧布局竞争。
+                        delay(1000)
                         // 启动时清理历史 APK
                         withContext(Dispatchers.IO) {
                             AppUpdateDownloader.cleanOldApks(context)

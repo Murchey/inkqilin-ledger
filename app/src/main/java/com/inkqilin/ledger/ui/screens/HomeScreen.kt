@@ -102,6 +102,8 @@ fun HomeScreen(
     LaunchedEffect(Unit) {
         withFrameNanos { }
         enableCardAnimations = true
+        // 每日分析会触发额外状态更新，等首屏内容稳定后再启动。
+        kotlinx.coroutines.delay(1000)
         viewModel.checkAndRunDailyAnalysis()
         if (!hasPlayedListEntry) {
             kotlinx.coroutines.delay(STAGGER_MAX_DELAY_MS + STAGGER_DURATION_MS + 80L)
