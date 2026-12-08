@@ -163,6 +163,14 @@ cd inkqilin-ledger
 - **开源仓库** — GitHub 统一为 [github.com/Murchey/inkqilin-ledger](https://github.com/Murchey/inkqilin-ledger)
 - **桌面小组件** — 视觉重制（墨色卡片 / 分区按钮）
 
+## Star 趋势
+
+如果这个项目对你有帮助，欢迎点个 Star 支持一下 ⭐
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Murchey/inkqilin-ledger&type=Date)](https://star-history.com/#Murchey/inkqilin-ledger&Date)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Murchey/inkqilin-ledger?style=social)](https://github.com/Murchey/inkqilin-ledger/stargazers)
+
 ## 赞赏和捐赠
 **请注意，您的赞赏会成为作者继续开发的动力，但不代表和开发成果有直接关系，赞赏是自愿行为，不是本软件出售服务的任何方式！**
 ![微信赞赏码](README_FILES/BUY_ME_A_COFFEE.jpg)

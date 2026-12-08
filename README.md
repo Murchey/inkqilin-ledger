@@ -155,6 +155,14 @@ Income/expense display colors are customizable in Settings and apply globally to
 - **Repo links** — GitHub unified to [github.com/Murchey/inkqilin-ledger](https://github.com/Murchey/inkqilin-ledger)
 - **Home widgets** — Visual refresh (ink cards / segmented actions)
 
+## Star History
+
+If this project helps you, a star is appreciated ⭐
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Murchey/inkqilin-ledger&type=Date)](https://star-history.com/#Murchey/inkqilin-ledger&Date)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Murchey/inkqilin-ledger?style=social)](https://github.com/Murchey/inkqilin-ledger/stargazers)
+
 ## License
 
 This project is licensed under the [GNU General Public License v3.0](LICENSE).
