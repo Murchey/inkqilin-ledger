@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,6 +47,14 @@ import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.appButtonElevation
 import com.inkqilin.ledger.ui.theme.InkQilinLedgerTheme
 import com.inkqilin.ledger.ui.theme.floatingContentBottomInset
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToInt
@@ -172,26 +182,34 @@ fun RenQingMainScreen(
                 }
 
                 if (filterDirection != null || filterTagId != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("筛选中: ", style = MaterialTheme.typography.bodySmall)
-                        if (filterDirection != null) {
-                            FilterChip(
-                                selected = true,
-                                onClick = { filterDirection = null },
-                                label = { Text(filterDirection!!.label) },
-                                trailingIcon = { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // 筛选条：玻璃外框 + 4dp 内边距，选中项用暖橙 18% 底 + 暖橙文字
+                    val filterIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    LiquidCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        material = LiquidMaterial.Glass,
+                        size = LiquidSize.Sm,
+                        isDark = filterIsDark,
+                        contentPadding = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "筛选中",
+                                style = LiquidType.Micro,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        if (filterTagId != null) {
-                            val tagName = allTags.find { it.id == filterTagId }?.name ?: ""
-                            FilterChip(
-                                selected = true,
-                                onClick = { filterTagId = null },
-                                label = { Text(tagName) },
-                                trailingIcon = { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            )
+                            if (filterDirection != null) {
+                                RenQingFilterChip(label = filterDirection!!.label) { filterDirection = null }
+                            }
+                            if (filterTagId != null) {
+                                val tagName = allTags.find { it.id == filterTagId }?.name ?: ""
+                                RenQingFilterChip(label = tagName) { filterTagId = null }
+                            }
                         }
                     }
                 }
@@ -223,69 +241,120 @@ internal fun RenQingYearHero(
     onOpenStats: () -> Unit
 ) {
     val net = received - given
-    Card(
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val isNetPositive = net >= 0
+    // 胶囊底色由语义色 14% 派生、文字同色；不用纯白底，暗色下也站得住
+    val netColor = if (isNetPositive) palette.income else palette.expense
+
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 0.dp, bottom = 8.dp)
-            .clickable { onOpenStats() },
-        shape = com.inkqilin.ledger.ui.theme.Corners.Lg,
-        elevation = CardDefaults.cardElevation(0.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        )
+            .padding(horizontal = LiquidSpace.PagePadding)
+            .padding(top = 0.dp, bottom = 8.dp),
+        material = LiquidMaterial.Warm,
+        size = LiquidSize.Lg,
+        onClick = onOpenStats,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onPrevYear, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "上一年")
-                }
-                Text(
-                    "$year 年人情净额",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                IconButton(onClick = onNextYear, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = "下一年")
-                }
-            }
-            Text(
-                text = "${if (net >= 0) "+" else "-"}¥${String.format(Locale.US, "%.2f", kotlin.math.abs(net))}",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (net >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "收到 ¥${String.format(Locale.US, "%.2f", received)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "送出 ¥${String.format(Locale.US, "%.2f", given)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "全年净额", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPrevYear, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Default.KeyboardArrowLeft,
+                        contentDescription = "上一年",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Text(
-                    "查看统计",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "$year",
+                    style = LiquidType.Caption.tabularNumbers(),
+                    color = scheme.onSurfaceVariant
                 )
-                Icon(
-                    Icons.Default.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                IconButton(onClick = onNextYear, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Default.KeyboardArrowRight,
+                        contentDescription = "下一年",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // 净额是本卡主角：DisplayL + 等宽数字 + onSurface（不用语义色）
+        Text(
+            text = "${if (isNetPositive) "+" else "-"}¥${String.format(Locale.US, "%.2f", kotlin.math.abs(net))}",
+            style = LiquidType.DisplayL.tabularNumbers(),
+            color = scheme.onSurface
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(netColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (isNetPositive) "收大于支" else "支大于收",
+                    style = LiquidType.Chip,
+                    color = netColor
                 )
             }
+            Spacer(modifier = Modifier.width(10.dp))
+            // 保留原「查看统计」入口（整卡点击同样进入统计）
+            Text(text = "查看统计", style = LiquidType.Chip, color = WarmInk)
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = WarmInk
+            )
+        }
+
+        Spacer(modifier = Modifier.height(LiquidSpace.CardPaddingCompact))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(32.dp)
+        ) {
+            RenQingAmountColumn("收到", received, palette.income, Icons.Default.ArrowUpward)
+            RenQingAmountColumn("送出", given, palette.expense, Icons.Default.ArrowDownward)
+        }
+    }
+}
+
+/** 收到 / 送出两列：标签 Caption + onSurfaceVariant，金额 ListTitle + 等宽数字 + 语义色，带 ↑ ↓ 箭头。 */
+@Composable
+private fun RenQingAmountColumn(
+    label: String,
+    amount: Double,
+    color: Color,
+    arrow: ImageVector
+) {
+    Column {
+        Text(text = label, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(arrow, contentDescription = null, modifier = Modifier.size(14.dp), tint = color)
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = "¥${String.format(Locale.US, "%.2f", amount)}",
+                style = LiquidType.ListTitle.tabularNumbers(),
+                color = color
+            )
         }
     }
 }
@@ -389,7 +458,7 @@ internal fun RenQingEventsList(events: List<RenQingEvent>, tags: List<RenQingTag
     } else {
         val grouped = events.groupBy { SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date(it.date)) }
         val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)) {
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = LiquidSpace.PagePadding, vertical = 16.dp), contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)) {
             grouped.forEach { (month, monthEvents) ->
                 item {
                     Text(
@@ -491,7 +560,6 @@ internal fun SwipeableRenQingEventCard(
             modifier = Modifier
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
                 .draggable(
                     state = draggableState,
                     orientation = Orientation.Horizontal,
@@ -532,49 +600,51 @@ internal fun RenQingEventCard(
     } else {
         RenQingIcons.eventTypeIcon(event.eventType)
     }
-    val tagColor = try { Color(android.graphics.Color.parseColor(tag?.color ?: "#715CFF")) } catch (_: Exception) { MaterialTheme.colorScheme.primary }
     val isGiven = event.direction == RenQingDirection.GIVEN
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val amountColor = if (isGiven) palette.expense else palette.income
 
-    Card(modifier = Modifier.fillMaxWidth(), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 38dp 暖色圆形图标底：人情页的识别色统一用暖橙，不再跟随标签色
             Box(
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(tagColor.copy(alpha = 0.1f)),
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(WarmInk.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     iconVector,
                     contentDescription = null,
-                    tint = tagColor,
-                    modifier = Modifier.size(22.dp)
+                    tint = WarmInk,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(event.contactName, fontWeight = FontWeight.Medium)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (isGiven) MaterialTheme.colorScheme.error.copy(alpha = 0.1f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                    ) {
-                        Text(
-                            event.direction.label,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isGiven) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
                 Text(
-                    listOfNotNull(
+                    text = event.contactName,
+                    style = LiquidType.ListTitle,
+                    color = scheme.onSurface
+                )
+                Text(
+                    text = listOfNotNull(
                         event.eventType.label.takeIf { it.isNotBlank() },
                         SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(event.date))
                     ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
                 )
                 val extraLine = listOf(
                     event.giftDescription,
@@ -582,14 +652,27 @@ internal fun RenQingEventCard(
                     event.note
                 ).filter { it.isNotBlank() }.joinToString(" · ")
                 if (extraLine.isNotBlank()) {
-                    Text(extraLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(
+                        text = extraLine,
+                        style = LiquidType.Caption,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
             }
-            Text(
-                "${if (isGiven) "-" else "+"}¥${String.format("%.2f", event.amount)}",
-                color = if (isGiven) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "${if (isGiven) "-" else "+"}¥${String.format("%.2f", event.amount)}",
+                    style = LiquidType.ListTitle.tabularNumbers(),
+                    color = amountColor
+                )
+                Text(
+                    text = event.direction.label,
+                    style = LiquidType.Micro,
+                    color = scheme.onSurfaceVariant
+                )
+            }
             if (showMenuButton) {
                 Box {
                     IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
@@ -602,5 +685,33 @@ internal fun RenQingEventCard(
                 }
             }
         }
+    }
+}
+
+// ── 人情页暖色常量（spec 未提供 warmAccent token，按任务约定在文件内定义） ──
+/** 暖橙主色：选中项文字 / 图标 / 强调。 */
+private val WarmInk = Color(0xFFFF9A62)
+/** 暖橙选中底：暖橙 18%，替代纯白底，暗色下同样可辨。 */
+private val WarmFill = Color(0xFFFF9A62).copy(alpha = 0.18f)
+
+/** 筛选项：暖橙 18% 底 + 暖橙文字；点击沿用原有 onClick（清除该项筛选）。 */
+@Composable
+private fun RenQingFilterChip(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(LiquidRadius.Xs))
+            .background(WarmFill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, style = LiquidType.Chip, color = WarmInk)
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            Icons.Default.Close,
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+            tint = WarmInk
+        )
     }
 }
