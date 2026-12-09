@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
@@ -477,16 +478,41 @@ fun AssetManagementScreen(
             }
         }
 
-        // FAB
-        FloatingActionButton(
-            onClick = { showAddDialog = true },
+        // FAB：改为与首页一致的横向渐变药丸（品牌 → 青玉），128x52 / 26dp 圆角
+        val fabIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val fabPalette = LiquidColors.of(fabIsDark)
+        val fabShape = RoundedCornerShape(26.dp)
+        val fabBrush = remember(fabPalette.brand, fabPalette.brandAlt) {
+            Brush.horizontalGradient(listOf(fabPalette.brand, fabPalette.brandAlt))
+        }
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary
+                .padding(16.dp)
+                .size(128.dp, 52.dp)
+                .clip(fabShape)
+                .background(fabBrush)
+                .clickable { showAddDialog = true },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Add, contentDescription = "添加资产")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "添加资产",
+                    tint = ComposeColor.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "新增",
+                    style = LiquidType.Chip,
+                    color = ComposeColor.White
+                )
+            }
         }
     }
 

@@ -11,6 +11,7 @@
 | S1a | home-overview | `HomeOverviewCards.kt` 两张总览卡 | 通过 | ①骨架屏改用 `LiquidCard(Hero/Lg)`，与真实卡同材质同圆角；②删除失效 import `FontWeight` / `sp` |
 | S1b | home-trend | `HomeScreen.kt` 的 `item(key="trend")` | 通过 | 今日柱渐变由纵向改对角（对齐效果图 `brandGrad`） |
 | S1b | dock-fab | `MainScreen.kt` 三函数 | 通过（真机亮暗两态） | 无 |
+| S2c | s2-settings / s2-assets / s2-renqing | 设置页 4 文件；资产页 2 文件；人情主页 1 文件 | 通过（真机暗色；亮色因 App 内设为深色模式未能验证） | ①修 `SettingsDrawer` 多子元素叠放 bug（`AnimatedVisibility` 内容槽类 Box 布局，模式卡与单选卡重叠）→ 内层包 `Column`；②人情页按我的指示跳过「新增月度柱状卡」，避免把视觉改造扩成新增功能 |
 | S2a | s2-stats | `StatisticsScreen.kt`、`StatisticsBodyItems.kt` 分段控件与卡片容器 | 通过（真机亮暗两态） | ①`LiquidCard` 新增可选 `contentPadding`，给四处分段控件传 4.dp，把外框高度从 68–72dp 压到约 44dp（贴近效果图 38dp）；②趋势/占比切换、币种下拉两处仍是旧实心蓝块，我另改为玻璃外框 + 品牌胶囊 |
 | S2b | fab-sheet | `MainScreen.kt` FAB 快捷菜单弹窗 | 通过（真机暗色） | 无 |
 | S1e | topbar | `MainScreen.kt` 顶栏 + 全局底色；`AddTransactionScreen.kt` 删重复底色与大字标题 | 通过（首页/统计/设置/记一笔 逐页真机检查） | 首页 `HomeScreen.kt` 的 `fillMaxSize().background(colorScheme.background)` 会盖住全局底色造成接缝，改为无自定义背景图时不铺底 |
@@ -54,7 +55,11 @@
 - [x] 统计页筛选条 / 卡片容器 / FAB 快捷菜单
 - [ ] 统计页剩余：卡片内小节标题字阶（趋势图 / 分类占比 / 分类排行仍用 titleMedium）、图表区间胶囊
 - [ ] 首页异常提醒条（`HomeAnomalyAlerts`）与账单行（`TransactionListItems`）换肤
-- [ ] 资产 / 人情 / 设置 页逐页改造
+- [x] 资产 / 人情 / 设置 页逐页改造（`verify/pg-assets-dark.png`、`pg-settings-fixed.png`）
+- [ ] 亮色模式全页复验：App 内「深浅色模式」当前为深色，需临时切换后截图再切回
+- [ ] 人情主页暂无「按月净额」卡；月度趋势在 `RenQingStatsScreen.kt`，待单独改造
+- [ ] 资产页右下角「+」仍是旧的蓝色圆形 FAB，与全站渐变药丸不一致
+- [ ] 设置页 `AutoRecordSettings.kt`、`WidgetSettingsPanel.kt`、`ColorPickerButton.kt` 内部样式未纳入范围
 - [ ] 统计 / 资产 / 人情 / 设置 逐页改造
 - [ ] 底部 dock 在 5 个 Tab（相册/人情开启）下的排布需真机确认
 

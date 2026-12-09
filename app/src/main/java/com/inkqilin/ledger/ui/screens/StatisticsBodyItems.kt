@@ -219,7 +219,8 @@ fun LazyListScope.StatisticsBodyItems(
                 ) {
                     Text(
                         text = if (showPieChart.value) "分类占比" else "趋势图",
-                        style = MaterialTheme.typography.titleMedium
+                        style = LiquidType.BarTitle,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     // 趋势 / 占比 切换：与全站分段控件同款（玻璃外框 + 品牌 16% 选中块）
                     val chartIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -373,7 +374,8 @@ fun LazyListScope.StatisticsBodyItems(
             Spacer(modifier = Modifier.height(24.dp))
             Text(
                 text = "分类排行",
-                style = MaterialTheme.typography.titleMedium,
+                style = LiquidType.BarTitle,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding)
             )
             Spacer(modifier = Modifier.height(12.dp))
