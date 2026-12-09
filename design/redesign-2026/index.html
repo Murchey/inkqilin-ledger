@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>墨麒麟记账 · Liquid Ink 2.0 改造方案</title>
+<style>
+  :root {
+    --bg:#07080b; --panel:rgba(255,255,255,.055); --line:rgba(255,255,255,.1);
+    --text:#f4f5f9; --t2:rgba(244,245,249,.62); --t3:rgba(244,245,249,.36);
+    --brand:#6e7bff; --brand2:#3ed6c4;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:56px 40px 80px;color:var(--text);
+    font:400 14px/1.6 -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:
+      radial-gradient(70% 50% at 8% 0%, rgba(110,123,255,.24), transparent 70%),
+      radial-gradient(60% 45% at 100% 62%, rgba(62,214,196,.13), transparent 70%),
+      linear-gradient(160deg,#0b0d15,#07080b);
+    background-attachment:fixed;-webkit-font-smoothing:antialiased;
+  }
+  header{max-width:1360px;margin:0 auto 36px}
+  .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3)}
+  h1{font-size:40px;line-height:1.15;margin:12px 0 10px;letter-spacing:-.02em;font-weight:700}
+  h1 em{font-style:normal;background:linear-gradient(100deg,var(--brand),var(--brand2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{max-width:800px;color:var(--t2);font-size:15px}
+  .lede b{color:var(--text);font-weight:600}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+  .tag{font-size:12px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--t2);background:var(--panel)}
+  .note{max-width:1360px;margin:26px auto 0;padding:18px 20px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--t2);font-size:13px}
+  .note b{color:var(--text)}
+  .rule{height:1px;background:var(--line);max-width:1360px;margin:34px auto}
+  h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--t3);font-weight:600;max-width:1360px;margin:0 auto 18px}
+  .grid{max-width:1360px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:30px}
+  section.block{max-width:1360px;margin:0 auto 44px}
+  figure{margin:0}
+  figure img{display:block;width:100%;height:auto;border-radius:22px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.55);background:#0b0d15}
+  figcaption{margin-top:13px}
+  figcaption b{font-size:13.5px;font-weight:600;display:block}
+  figcaption span{font-size:12.5px;color:var(--t2)}
+  .wide{max-width:1360px;margin:0 auto 20px}
+  .wide img{width:100%;border-radius:24px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  footer{max-width:1360px;margin:60px auto 0;padding-top:26px;border-top:1px solid var(--line);color:var(--t3);font-size:12.5px;display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}
+  a{color:var(--brand2);text-decoration:none}
+  a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">Design Proposal · v3</div>
+  <h1>墨麒麟记账 · <em>Liquid Ink 2.0</em> 界面改造</h1>
+  <p class="lede">深色优先的<b>毛玻璃卡片</b> + Bento 模块网格 + 数字优先排版。默认跟随系统（首启为亮色），但<b>暗色是日常主场景</b>，所以每个模块都出了亮/暗两版，并先按暗色验收。</p>
+  <div class="meta">
+    <span class="tag">12 张效果图</span>
+    <span class="tag">毛玻璃材质</span>
+    <span class="tag">亮暗同源</span>
+    <span class="tag">390 × 844 @2x</span>
+    <span class="tag">Compose + Material 3</span>
+    <span class="tag">4 阶段 / 6 周</span>
+  </div>
+</header>
+
+<div class="note">
+  <b>本轮改动：顶部总统计卡不再涂彩色。</b>早前版本给主卡铺了整片品牌色渐变，模糊后是一团彩色雾、显脏。现在主卡与设置页的普通卡用同一支底（亮色奶白 84–90% / 暗色平坦烟灰卡：深色 scrim 72% + 白 7% + 均匀细描边，不模糊、无高光、无颗粒），层级靠字号、内边距与留白拉开，品牌色只作为左上角一层淡环境光。判断标准：主卡和设置页卡片并排看，质感必须是同一个，只是主卡更"重"。
+</div>
+
+<div class="rule"></div>
+
+<h2>首页 · 亮暗同源</h2>
+<section class="block">
+  <div class="grid">
+    <figure>
+      <img src="svg/01-home-dark.svg" alt="首页 暗色">
+      <figcaption><b>01 首页 · 暗色（主场景）</b><span>Hero 总览 + Bento 双卡 + 提示条 + 账单流 + FAB + morph dock</span></figcaption>
+    </figure>
+    <figure>
+      <img src="svg/02-home-light.svg" alt="首页 亮色">
+      <figcaption><b>02 首页 · 亮色（默认）</b><span>同一份布局，验证亮暗同源</span></figcaption>
+    </figure>
+    <figure>
+      <img src="svg/03-add-transaction.svg" alt="记一笔">
+      <figcaption><b>03 记一笔 · 暗色</b><span>分段控件、41sp 金额、分类网格、四则键盘 sheet</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<h2>统计</h2>
+<section class="block">
+  <div class="grid">
+    <figure>
+      <img src="svg/09-statistics-dark.svg" alt="统计 暗色">
+      <figcaption><b>09 统计 · 暗色</b><span>顶部总卡为烟熏玻璃，不涂彩色</span></figcaption>
+    </figure>
+    <figure>
+      <img src="svg/04-statistics.svg" alt="统计 亮色">
+      <figcaption><b>04 统计 · 亮色</b><span>四段区间、趋势柱、环形与排行合并卡</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<h2>资产</h2>
+<section class="block">
+  <div class="grid">
+    <figure>
+      <img src="svg/10-assets-dark.svg" alt="资产 暗色">
+      <figcaption><b>10 资产 · 暗色</b><span>分币种总资产、堆叠分布 + 2×2 图例</span></figcaption>
+    </figure>
+    <figure>
+      <img src="svg/05-assets.svg" alt="资产 亮色">
+      <figcaption><b>05 资产 · 亮色</b><span>持仓列表 + 页脚隐私提示</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<h2>人情账本</h2>
+<section class="block">
+  <div class="grid">
+    <figure>
+      <img src="svg/11-renqing-dark.svg" alt="人情 暗色">
+      <figcaption><b>11 人情账本 · 暗色</b><span>暖色只作为左上角环境光，不做整卡色块</span></figcaption>
+    </figure>
+    <figure>
+      <img src="svg/06-renqing.svg" alt="人情 亮色">
+      <figcaption><b>06 人情账本 · 亮色</b><span>方向筛选、正负月度柱、事件流</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<h2>设置 · 质感基准</h2>
+<section class="block">
+  <div class="grid">
+    <figure>
+      <img src="svg/12-settings-dark.svg" alt="设置 暗色">
+      <figcaption><b>12 设置 · 暗色（质感基准）</b><span>所有卡片的参照标准：均匀、无彩色块、一圈方向光</span></figcaption>
+    </figure>
+    <figure>
+      <img src="svg/07-settings.svg" alt="设置 亮色">
+      <figcaption><b>07 设置 · 亮色（质感基准）</b><span>模式卡 + 三个分组 + 行内控件规范</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<h2>设计系统基线</h2>
+<div class="wide">
+  <img src="svg/08-design-system.svg" alt="设计系统基线">
+</div>
+
+<div class="note" style="margin-top:26px">
+  <b>改造计划大纲</b> — <a href="PLAN.md">PLAN.md</a><br>
+  现状评估、三个方向选型、完整 token（色板 / 字阶 / 间距 / 圆角 / 材质 / 动效）、毛玻璃六层配方与「奶白 vs 烟熏」两种底色策略、Compose 分级实现（API 8.0–12）、组件清单、分模块清单、4 阶段路线、验收指标、风险对策。<br>
+  <span style="color:var(--t3)">效果图源码在 <code>screens/</code> 与 <code>tools/kit.mjs</code>，改示例数据可重新出图。</span>
+</div>
+
+<footer>
+  <span>墨麒麟记账 · Liquid Ink 2.0 设计提案 · 效果图为静态 SVG，可直接嵌入评审文档</span>
+  <span>12 张效果图 ｜ <a href="PLAN.md">改造计划</a></span>
+</footer>
+</body>
+</html>
