@@ -78,11 +78,13 @@ fun LiquidCard(
     size: LiquidSize = LiquidSize.Md,
     onClick: (() -> Unit)? = null,
     isDark: Boolean = isSystemInDarkTheme(),
+    /** 覆写内边距；null 时按 [size] 取值。仅供分段控件等需要贴边外框的场景使用。 */
+    contentPadding: Dp? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LiquidColors.of(isDark)
     val cornerRadius = size.cornerRadius
-    val innerPadding = size.contentPadding
+    val innerPadding = contentPadding ?: size.contentPadding
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     val fillColor = material.fillColor(palette)
