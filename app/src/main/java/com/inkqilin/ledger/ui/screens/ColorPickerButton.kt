@@ -54,13 +54,22 @@ fun ColorPickerButton(selectedColor: String, onColorSelected: (String) -> Unit) 
     var showCustomPicker by remember { mutableStateOf(false) }
 
     Box {
+        // 命中区域：圆形色块外再包一层 40dp 圆角容器（LiquidRadius.Xs 圆角 + onSurface 6% 底）
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(Color(android.graphics.Color.parseColor(selectedColor)))
-                .clickable { colorInput = selectedColor; expanded = true }
-        )
+                .size(40.dp)
+                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                .clickable { colorInput = selectedColor; expanded = true },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color(android.graphics.Color.parseColor(selectedColor)))
+            )
+        }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

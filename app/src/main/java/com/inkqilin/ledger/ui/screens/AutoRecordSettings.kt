@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.inkqilin.ledger.ui.theme.LiquidType
 import com.inkqilin.ledger.ui.theme.Space
 import com.inkqilin.ledger.util.NotificationCaptureMonitor
 import java.text.DateFormat
@@ -93,16 +95,20 @@ internal fun AutoRecordSettings(
     }
 
     ListItem(
-        headlineContent = { Text("自动记账") },
+        headlineContent = {
+            Text("自动记账", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface)
+        },
         supportingContent = {
             Text(
-                when {
+                text = when {
                     harmonyCompatMode -> "鸿蒙 / 兼容模式下无法使用通知自动记账"
                     autoRecordEnabled && !hasPermission -> "功能已开启但当前权限不足，请重新授予通知读取权限"
                     autoRecordEnabled -> "功能已开启，读取支付通知后自动记账"
                     pendingEnable -> "等待系统授权，返回后确认是否启用"
                     else -> "功能已关闭"
-                }
+                },
+                style = LiquidType.Caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         trailingContent = {
@@ -124,6 +130,8 @@ internal fun AutoRecordSettings(
                 },
             )
         },
+        modifier = Modifier.heightIn(min = 56.dp),
+        colors = settingsListItemColors(),
     )
     Column(
         modifier = Modifier.fillMaxWidth().padding(
@@ -134,12 +142,12 @@ internal fun AutoRecordSettings(
     ) {
         Text(
             text = if (hasPermission) "系统授权 · 已授予通知读取权限" else "系统授权 · 需要通知读取权限",
-            style = MaterialTheme.typography.bodyMedium,
+            style = LiquidType.Caption,
             color = if (hasPermission) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
         Text(
             text = if (captureState.connected) "监听连接 · 已连接" else "监听连接 · 未连接",
-            style = MaterialTheme.typography.bodyMedium,
+            style = LiquidType.Caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val eventTimeFormat = remember {
@@ -153,7 +161,7 @@ internal fun AutoRecordSettings(
         }
         Text(
             text = lastEvent,
-            style = MaterialTheme.typography.bodySmall,
+            style = LiquidType.Caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val lastAlipayEvent = if (captureState.lastAlipayEventTime > 0L) {
@@ -164,7 +172,7 @@ internal fun AutoRecordSettings(
         }
         Text(
             text = lastAlipayEvent,
-            style = MaterialTheme.typography.bodySmall,
+            style = LiquidType.Caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(onClick = { openAuthorization(enableAfterGrant = false) }) {
@@ -188,7 +196,7 @@ internal fun AutoRecordSettings(
         if (harmonyCompatMode) {
             Text(
                 "若首次选择有误，可将运行环境改为标准 Android，再开启自动记账。",
-                style = MaterialTheme.typography.bodySmall,
+                style = LiquidType.Caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = { showModeConfirmation = true }) {

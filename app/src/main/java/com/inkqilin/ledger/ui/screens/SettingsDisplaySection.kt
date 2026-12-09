@@ -122,18 +122,11 @@ internal fun SettingsDisplaySection(
                 ListItem(
                     headlineContent = { Text("收入展示颜色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     trailingContent = {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(LiquidRadius.Xs))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ColorPickerButton(
-                                selectedColor = incomeColorHex,
-                                onColorSelected = { viewModel.setIncomeColor(it) }
-                            )
-                        }
+                        // 40dp 命中容器由 ColorPickerButton 自身提供，这里不再重复包一层，避免双层底色叠加变深
+                        ColorPickerButton(
+                            selectedColor = incomeColorHex,
+                            onColorSelected = { viewModel.setIncomeColor(it) }
+                        )
                     },
                     modifier = Modifier.heightIn(min = 56.dp),
                     colors = settingsListItemColors()
@@ -142,18 +135,11 @@ internal fun SettingsDisplaySection(
                 ListItem(
                     headlineContent = { Text("支出展示颜色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     trailingContent = {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(LiquidRadius.Xs))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ColorPickerButton(
-                                selectedColor = expenseColorHex,
-                                onColorSelected = { viewModel.setExpenseColor(it) }
-                            )
-                        }
+                        // 40dp 命中容器由 ColorPickerButton 自身提供，这里不再重复包一层，避免双层底色叠加变深
+                        ColorPickerButton(
+                            selectedColor = expenseColorHex,
+                            onColorSelected = { viewModel.setExpenseColor(it) }
+                        )
                     },
                     modifier = Modifier.heightIn(min = 56.dp),
                     colors = settingsListItemColors()
