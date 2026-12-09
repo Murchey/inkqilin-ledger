@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -61,6 +64,8 @@ internal fun SettingsDisplaySection(
     val sectionExpanded = expand("display")
     val displaySettingsExpanded = expand("display_colors")
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
         // region 2. 显示设置
         SettingsSectionHeader("显示设置", when (themeMode) {
             ThemeMode.AUTO -> "跟随系统"
@@ -68,16 +73,25 @@ internal fun SettingsDisplaySection(
             ThemeMode.DARK -> "深色模式"
         }, sectionExpanded) { viewModel.toggleSettingsExpand("display") }
         SettingsDrawer(visible = sectionExpanded) {
-        Card(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("深浅色模式") },
+                    headlineContent = { Text("深浅色模式", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = {
-                        Text(when (themeMode) {
-                            ThemeMode.AUTO -> "跟随系统"
-                            ThemeMode.LIGHT -> "浅色模式"
-                            ThemeMode.DARK -> "深色模式"
-                        })
+                        Text(
+                            when (themeMode) {
+                                ThemeMode.AUTO -> "跟随系统"
+                                ThemeMode.LIGHT -> "浅色模式"
+                                ThemeMode.DARK -> "深色模式"
+                            },
+                            style = LiquidType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     },
                     trailingContent = {
                         var expanded by rememberSaveable { mutableStateOf(false) }
@@ -100,40 +114,64 @@ internal fun SettingsDisplaySection(
                                 )
                             }
                         }
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("收入展示颜色") },
+                    headlineContent = { Text("收入展示颜色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     trailingContent = {
-                        ColorPickerButton(
-                            selectedColor = incomeColorHex,
-                            onColorSelected = { viewModel.setIncomeColor(it) }
-                        )
-                    }
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ColorPickerButton(
+                                selectedColor = incomeColorHex,
+                                onColorSelected = { viewModel.setIncomeColor(it) }
+                            )
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("支出展示颜色") },
+                    headlineContent = { Text("支出展示颜色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     trailingContent = {
-                        ColorPickerButton(
-                            selectedColor = expenseColorHex,
-                            onColorSelected = { viewModel.setExpenseColor(it) }
-                        )
-                    }
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ColorPickerButton(
+                                selectedColor = expenseColorHex,
+                                onColorSelected = { viewModel.setExpenseColor(it) }
+                            )
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("主题色") },
-                    supportingContent = { Text(if (customPrimaryColorHex != null) "自定义" else "默认靛蓝") },
+                    headlineContent = { Text("主题色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text(if (customPrimaryColorHex != null) "自定义" else "默认靛蓝", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Icon(
                             if (displaySettingsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = null,
-                            modifier = Modifier.clickable { viewModel.toggleSettingsExpand("display_colors") }
+                            modifier = Modifier.clickable { viewModel.toggleSettingsExpand("display_colors") },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    modifier = Modifier.clickable { viewModel.toggleSettingsExpand("display_colors") }
+                    modifier = Modifier.heightIn(min = 56.dp).clickable { viewModel.toggleSettingsExpand("display_colors") },
+                    colors = settingsListItemColors()
                 )
 
                 // 与其它设置抽屉一致：默认 expand/shrink + fade（与未展开时的展开动画相同）
@@ -170,21 +208,37 @@ internal fun SettingsDisplaySection(
                                     } else {
                                         Color.White
                                     }
+                                    // 色点容器：onSurface 6% 底 + 选中 1.5dp 品牌描边，色值本身落在内层圆点上
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(parsed)
+                                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                            .then(
+                                                if (isSelected) Modifier.border(
+                                                    width = 1.5.dp,
+                                                    color = palette.brand,
+                                                    shape = RoundedCornerShape(LiquidRadius.Xs)
+                                                ) else Modifier
+                                            )
                                             .clickable { viewModel.setCustomPrimaryColor(preset.hex) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = preset.name,
-                                                tint = checkTint,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(parsed),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = preset.name,
+                                                    tint = checkTint,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -199,21 +253,29 @@ internal fun SettingsDisplaySection(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.sweepGradient(
-                                            listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
-                                        )
-                                    )
+                                    .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                     .clickable { showThemeColorPicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "自定义颜色",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.sweepGradient(
+                                                listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "自定义颜色",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -276,18 +338,33 @@ internal fun SettingsDisplaySection(
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(c)
+                                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                            .then(
+                                                if (isSelected) Modifier.border(
+                                                    width = 1.5.dp,
+                                                    color = palette.brand,
+                                                    shape = RoundedCornerShape(LiquidRadius.Xs)
+                                                ) else Modifier
+                                            )
                                             .clickable { viewModel.setHomeCardColor(hex) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = checkTint,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(c),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = checkTint,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -302,21 +379,29 @@ internal fun SettingsDisplaySection(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.sweepGradient(
-                                            listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
-                                        )
-                                    )
+                                    .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                     .clickable { showHomeCardColorPicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "自定义颜色",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.sweepGradient(
+                                                listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "自定义颜色",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -347,16 +432,19 @@ internal fun SettingsDisplaySection(
                 val homeBgPathForRow by viewModel.homeBgImagePath.collectAsState()
                 val homeBgOpacityForRow by viewModel.homeBgOpacity.collectAsState()
                 ListItem(
-                    headlineContent = { Text("首页背景图") },
+                    headlineContent = { Text("首页背景图", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = {
                         Text(
                             if (homeBgPathForRow.isNullOrBlank()) "未设置 · 点击选择图片"
-                            else "已设置 · 不透明度 ${(homeBgOpacityForRow * 100).toInt()}%"
+                            else "已设置 · 不透明度 ${(homeBgOpacityForRow * 100).toInt()}%",
+                            style = LiquidType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    leadingContent = { Icon(Icons.Default.Star, contentDescription = null) },
-                    trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null) },
-                    modifier = Modifier.clickable { onShowHomeBgSheet() }
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Star) },
+                    trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    modifier = Modifier.heightIn(min = 56.dp).clickable { onShowHomeBgSheet() },
+                    colors = settingsListItemColors()
                 )
             }
         }

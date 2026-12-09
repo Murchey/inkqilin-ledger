@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -67,28 +70,46 @@ internal fun SettingsFeatureSection(
     val autoRecordEnabled by viewModel.autoRecordEnabled.collectAsState()
     val ocrEnabled by viewModel.ocrEnabled.collectAsState()
     val albumEnabled by viewModel.albumEnabled.collectAsState()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         SettingsSectionHeader("功能开关", if (renQingEnabled) "人情账本已启用" else "按需开启页面功能", expand("feature")) { viewModel.toggleSettingsExpand("feature") }
         SettingsDrawer(visible = expand("feature")) {
-            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDark
+            ) {
                 Column {
                     ListItem(
-                        headlineContent = { Text("人情账本") },
+                        headlineContent = { Text("人情账本", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = {
-                            Text(if (renQingEnabled) "已启用，底部导航栏显示人情页面" else "未启用；首次使用可按需开启")
+                            Text(
+                                if (renQingEnabled) "已启用，底部导航栏显示人情页面" else "未启用；首次使用可按需开启",
+                                style = LiquidType.Caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         },
                         trailingContent = {
                             Switch(checked = renQingEnabled, onCheckedChange = { renQingViewModel.setRenQingEnabled(it) })
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = 56.dp),
+                        colors = settingsListItemColors()
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                     ListItem(
-                        headlineContent = { Text("记账相册") },
+                        headlineContent = { Text("记账相册", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = {
-                            Text(if (albumEnabled) "已启用，底部导航栏显示相册页面" else "未启用；需要时再开启")
+                            Text(
+                                if (albumEnabled) "已启用，底部导航栏显示相册页面" else "未启用；需要时再开启",
+                                style = LiquidType.Caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         },
                         trailingContent = {
                             Switch(checked = albumEnabled, onCheckedChange = { viewModel.setAlbumEnabled(it) })
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = 56.dp),
+                        colors = settingsListItemColors()
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                     AutoRecordSettings(
@@ -103,22 +124,30 @@ internal fun SettingsFeatureSection(
         val multiCurrencyEnabled by viewModel.multiCurrencyEnabled.collectAsState()
         SettingsSectionHeader("多币种管理", if (multiCurrencyEnabled) "已启用" else "未启用", expand("currency")) { viewModel.toggleSettingsExpand("currency") }
         SettingsDrawer(visible = expand("currency")) {
-        Card(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("多币种资金管理") },
-                    supportingContent = { Text(if (multiCurrencyEnabled) "已启用，首页显示多币种卡片" else "未启用") },
+                    headlineContent = { Text("多币种资金管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text(if (multiCurrencyEnabled) "已启用，首页显示多币种卡片" else "未启用", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Switch(checked = multiCurrencyEnabled, onCheckedChange = { viewModel.setMultiCurrencyEnabled(it) })
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 if (multiCurrencyEnabled) {
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("币种卡片管理") },
-                        supportingContent = { Text("添加、编辑或删除币种金额卡片") },
-                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
-                        modifier = Modifier.clickable { onNavigateToCurrencyManagement() }
+                        headlineContent = { Text("币种卡片管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text("添加、编辑或删除币种金额卡片", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
+                        modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToCurrencyManagement() },
+                        colors = settingsListItemColors()
                     )
                 }
             }
@@ -140,47 +169,57 @@ internal fun SettingsFeatureSection(
 
         SettingsSectionHeader("更新检测", if (checkUpdateEnabled) "启动时自动检查" else "已关闭", expand("update")) { viewModel.toggleSettingsExpand("update") }
         SettingsDrawer(visible = expand("update")) {
-        Card(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("启动时检测新版本") },
-                    supportingContent = { Text(if (checkUpdateEnabled) "已启用，启动时自动检测 Gitee 新版本" else "已关闭") },
+                    headlineContent = { Text("启动时检测新版本", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text(if (checkUpdateEnabled) "已启用，启动时自动检测 Gitee 新版本" else "已关闭", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Switch(checked = checkUpdateEnabled, onCheckedChange = { viewModel.setCheckUpdateEnabled(it) })
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("更新检测仓库") },
-                    supportingContent = { Text("Gitee: $updateRepo", maxLines = 2, fontSize = 12.sp) },
-                    leadingContent = { Icon(Icons.Default.Edit, contentDescription = null) },
-                    modifier = Modifier.clickable {
+                    headlineContent = { Text("更新检测仓库", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("Gitee: $updateRepo", maxLines = 2, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Edit) },
+                    modifier = Modifier.heightIn(min = 56.dp).clickable {
                         updateRepoInput = updateRepo
                         showUpdateRepoDialog = true
-                    }
+                    },
+                    colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("GitHub 下载仓库") },
-                    supportingContent = { Text("GitHub: $githubRepo", maxLines = 2, fontSize = 12.sp) },
-                    leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
-                    modifier = Modifier.clickable {
+                    headlineContent = { Text("GitHub 下载仓库", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("GitHub: $githubRepo", maxLines = 2, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Share) },
+                    modifier = Modifier.heightIn(min = 56.dp).clickable {
                         githubRepoInput = githubRepo
                         showGithubRepoDialog = true
-                    }
+                    },
+                    colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("检查更新") },
-                    supportingContent = { Text("立即检测是否有新版本，有则弹出更新") },
-                    leadingContent = { Icon(Icons.Default.Refresh, contentDescription = null) },
-                    modifier = Modifier.clickable { viewModel.triggerManualUpdateCheck() }
+                    headlineContent = { Text("检查更新", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("立即检测是否有新版本，有则弹出更新", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Refresh) },
+                    modifier = Modifier.heightIn(min = 56.dp).clickable { viewModel.triggerManualUpdateCheck() },
+                    colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 // 代理源选择
                 Box {
                     ListItem(
-                        headlineContent = { Text("使用代理源") },
+                        headlineContent = { Text("使用代理源", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = {
                             val displayText = if (updateProxyUrl in com.inkqilin.ledger.util.PROXY_SOURCES) {
                                 val idx = com.inkqilin.ledger.util.PROXY_SOURCES.indexOf(updateProxyUrl)
@@ -188,9 +227,10 @@ internal fun SettingsFeatureSection(
                             } else {
                                 "自定义: $updateProxyUrl"
                             }
-                            Text(displayText, maxLines = 1, fontSize = 12.sp)
+                            Text(displayText, maxLines = 1, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
-                        modifier = Modifier.clickable { showProxyDropdown = true }
+                        modifier = Modifier.heightIn(min = 56.dp).clickable { showProxyDropdown = true },
+                        colors = settingsListItemColors()
                     )
                     DropdownMenu(
                         expanded = showProxyDropdown,
@@ -350,35 +390,45 @@ internal fun SettingsFeatureSection(
             onClick = { viewModel.toggleSettingsExpand("lab") }
         )
         SettingsDrawer(visible = expand("lab")) {
-            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, elevation = CardDefaults.cardElevation(0.dp)) {
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDark
+            ) {
                 Column {
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("测试系统通知") },
-                    supportingContent = { Text("发送一条测试通知，确认系统通知权限和声音正常") },
-                    leadingContent = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                    headlineContent = { Text("测试系统通知", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("发送一条测试通知，确认系统通知权限和声音正常", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Notifications) },
                     trailingContent = {
                         TextButton(onClick = { onSendTestNotification() }) { Text("测试") }
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("OCR账单识别") },
-                    supportingContent = { Text("通过 AI 识别图片账单并批量导入") },
+                    headlineContent = { Text("OCR账单识别", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("通过 AI 识别图片账单并批量导入", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Switch(
                             checked = ocrEnabled,
                             onCheckedChange = { viewModel.setOcrEnabled(it) }
                         )
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    colors = settingsListItemColors()
                 )
                 if (ocrEnabled) {
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("OCR 识别 API 配置") },
-                        supportingContent = { Text(if (ocrApiKey.isEmpty()) "点击配置 API Key" else "已配置 API Key") },
-                        trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null) },
-                        modifier = Modifier.clickable { onNavigateToOCRConfig() }
+                        headlineContent = { Text("OCR 识别 API 配置", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text(if (ocrApiKey.isEmpty()) "点击配置 API Key" else "已配置 API Key", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToOCRConfig() },
+                        colors = settingsListItemColors()
                     )
                 }
             }
