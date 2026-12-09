@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -18,15 +19,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.RenQingViewModel
+import com.inkqilin.ledger.ui.component.LiquidBackdrop
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import kotlinx.coroutines.launch
 import com.inkqilin.ledger.ui.TransactionViewModel
 import com.inkqilin.ledger.ui.motion.*
@@ -69,6 +77,27 @@ fun AddTransactionScreen(
     val incomeColor = Color(android.graphics.Color.parseColor(incomeColorHex))
     val expenseColor = Color(android.graphics.Color.parseColor(expenseColorHex))
 
+    // Liquid Ink 2.0：明暗判定与 token（spec §1）。只影响视觉，不参与任何业务判断。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    // 金额区展示文案：仅把当前输入换算成可读数字，保存/校验仍然完全走原有 onClick 内的解析逻辑。
+    val amountPreview = AmountExpressionEvaluator.evaluate(amount)
+    val amountDisplayText = if (amountPreview != null && amountPreview >= 0) {
+        AmountExpressionEvaluator.formatDisplay(amountPreview)
+    } else {
+        amount.ifBlank { "0.00" }
+    }
+    // 算式预览只在输入确实带运算符时出现，避免与上面的金额重复。
+    val amountExpressionPreview = if (
+        amount.isNotBlank() &&
+        amount.any { it in "+-*/×÷−" } &&
+        amountPreview != null
+    ) {
+        amount
+    } else {
+        ""
+    }
+
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAmountKeypad by remember { mutableStateOf(false) }
@@ -110,67 +139,80 @@ fun AddTransactionScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues()
         .calculateBottomPadding()
         .coerceAtLeast(16.dp)
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        // 避免保存按钮被三键导航栏遮挡
-        contentPadding = PaddingValues(bottom = navBarBottom + 32.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (existingTransaction == null) "记一笔" else "编辑账单", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                AssistChip(
-                    onClick = { showDatePicker = true },
-                    label = { Text(sdf.format(Date(date))) },
-                    leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    shape = RoundedCornerShape(10.dp),
-                    border = null
-                )
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (t, label) ->
-                    val selected = type == t
-                    val accentColor = if (t == TransactionType.EXPENSE) expenseColor else incomeColor
-                    Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { type = t; category = "" }.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            // 避免保存按钮被三键导航栏遮挡
+            contentPadding = PaddingValues(bottom = navBarBottom + 32.dp)
+        ) {
+            item {
+                // 支出 / 收入分段控件：LiquidCard(Sm) 作外框，内部两等分可点区域
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    contentPadding = 4.dp,
+                    isDark = isDark
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(label, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp)
+                        listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (t, label) ->
+                            val selected = type == t
+                            // 收支色沿用用户在设置里自定义的颜色（viewModel.incomeColor / expenseColor），不用 palette 固定色
+                            val accentColor = if (t == TransactionType.EXPENSE) expenseColor else incomeColor
+                            Box(
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                                    .clickable { type = t; category = "" }.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    style = LiquidType.ListTitle
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Md,
+                    isDark = isDark
+                ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = amount, onValueChange = { amount = it },
-                            label = { Text("金额") },
-                            prefix = { Text("${currentAsset?.symbol ?: "¥"} ", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                            readOnly = true,
-                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                            textStyle = LocalTextStyle.current.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                            singleLine = true
-                        )
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            Text(
+                                text = "金额",
+                                style = LiquidType.Caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "${currentAsset?.symbol ?: "¥"} $amountDisplayText",
+                                style = LiquidType.DisplayL.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = amountExpressionPreview,
+                                style = LiquidType.Caption.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        // 透明点击层：保持原来「点金额区唤起键盘」的行为
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
@@ -188,59 +230,108 @@ fun AddTransactionScreen(
                     }
                 }
             }
-        }
 
-        if (multiCurrencyEnabled && allAssets.size > 1) {
+            // 日期字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 AssistChip
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    "选择币种",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
                 ) {
-                    items(allAssets) { asset ->
-                        val selected = selectedCurrency == asset.code
-                        val assetColor = try {
-                            Color(android.graphics.Color.parseColor(asset.cardColor))
-                        } catch (_: Exception) {
-                            MaterialTheme.colorScheme.primary
-                        }
-                        FilterChip(
-                            selected = selected,
-                            onClick = { selectedCurrency = asset.code },
-                            label = { Text("${asset.symbol} ${asset.code}") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = assetColor.copy(alpha = 0.15f),
-                                selectedLabelColor = assetColor
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "日期",
+                            style = LiquidType.ListTitle,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                        AssistChip(
+                            onClick = { showDatePicker = true },
+                            label = { Text(sdf.format(Date(date)), style = LiquidType.ListTitle) },
+                            leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = null
                         )
                     }
                 }
             }
-        }
 
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
-                Column(modifier = Modifier.padding(4.dp)) {
+            if (multiCurrencyEnabled && allAssets.size > 1) {
+                item {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    // 币种字段行：LiquidCard(Sm) 内的 Row + 原 FilterChip 列表
+                    LiquidCard(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                        material = LiquidMaterial.Glass,
+                        size = LiquidSize.Sm,
+                        isDark = isDark
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "选择币种",
+                                style = LiquidType.ListTitle,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${currentAsset?.symbol ?: "¥"} ${currentAsset?.code ?: selectedCurrency}",
+                                style = LiquidType.Caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(allAssets) { asset ->
+                                val selected = selectedCurrency == asset.code
+                                val assetColor = try {
+                                    Color(android.graphics.Color.parseColor(asset.cardColor))
+                                } catch (_: Exception) {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { selectedCurrency = asset.code },
+                                    label = { Text("${asset.symbol} ${asset.code}") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = assetColor.copy(alpha = 0.15f),
+                                        selectedLabelColor = assetColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
+                ) {
                     if (recentNotes.isNotEmpty()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "常用备注",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "常用备注",
+                                style = LiquidType.Caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             IconButton(
@@ -256,7 +347,7 @@ fun AddTransactionScreen(
                             }
                         }
                         FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -281,6 +372,7 @@ fun AddTransactionScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                     }
+                    // 备注输入框：保留 OutlinedTextField，只把容器与指示线改成透明（无边框风格）
                     OutlinedTextField(
                         value = note, onValueChange = { newNote ->
                             note = newNote
@@ -295,52 +387,71 @@ fun AddTransactionScreen(
                         },
                         label = { Text("备注（可选）") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(LiquidRadius.Xs),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            disabledBorderColor = Color.Transparent,
+                            errorBorderColor = Color.Transparent
+                        )
                     )
                 }
             }
-        }
 
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("选择分类", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { showAddCategoryDialog = true }) { Text("+ 新增") }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        val chunkedCategories = categories.chunked(3)
-        chunkedCategories.forEach { rowCategories ->
             item {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowCategories.forEach { cat ->
-                        CategoryChip(cat.name, cat.icon, category == cat.name) { category = cat.name }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "选择分类",
+                        style = LiquidType.ListTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    TextButton(onClick = { showAddCategoryDialog = true }) {
+                        Text("+ 新增", style = LiquidType.Chip, color = palette.brand)
                     }
-                    repeat(3 - rowCategories.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            val chunkedCategories = categories.chunked(3)
+            chunkedCategories.forEach { rowCategories ->
+                item {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowCategories.forEach { cat ->
+                            CategoryChip(cat.name, cat.icon, category == cat.name) { category = cat.name }
+                        }
+                        repeat(3 - rowCategories.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
                 }
             }
-        }
 
-        if (renQingEnabled) {
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+            if (renQingEnabled) {
+                item {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    // 人情字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 Checkbox
+                    LiquidCard(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                        material = LiquidMaterial.Glass,
+                        size = LiquidSize.Sm,
+                        isDark = isDark
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text(
+                                text = "同步添加到人情账本",
+                                style = LiquidType.ListTitle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
                             Checkbox(checked = syncToRenQing, onCheckedChange = {
                                 syncToRenQing = it
                                 if (!it) selectedContact = null
                             })
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("同步添加到人情账本", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (syncToRenQing) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -352,7 +463,13 @@ fun AddTransactionScreen(
                                     modifier = Modifier.fillMaxWidth().clickable { contactMenuExpanded = true },
                                     label = { Text("选择联系人") },
                                     readOnly = true,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(LiquidRadius.Xs),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        disabledBorderColor = Color.Transparent,
+                                        errorBorderColor = Color.Transparent
+                                    ),
                                     trailingIcon = {
                                         IconButton(onClick = { contactMenuExpanded = true }) {
                                             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
@@ -391,50 +508,64 @@ fun AddTransactionScreen(
                     }
                 }
             }
-        }
 
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-            val saveInteractionSource = remember { MutableInteractionSource() }
-            Button(
-                onClick = {
-                    val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
-                    if (amountDouble > 0 && category.isNotEmpty()) {
-                        val savedTransaction = existingTransaction?.copy(
-                            amount = amountDouble, category = category, note = note,
-                            date = date, type = type, currency = selectedCurrency
-                        ) ?: Transaction(
-                            amount = amountDouble, category = category, note = note,
-                            date = date, type = type, currency = selectedCurrency
-                        )
-                        if (existingTransaction == null) viewModel.addTransaction(savedTransaction)
-                        else viewModel.updateTransaction(savedTransaction)
-                        if (note.isNotBlank()) {
-                            viewModel.addRecentNote(note)
-                        }
-                        if (syncToRenQing && existingTransaction == null) {
-                            renQingViewModel.addRenQingEventFromTransaction(
-                                amountDouble, type, category, note, date,
-                                contactId = selectedContact?.id ?: 0,
-                                contactName = selectedContact?.name ?: ""
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                val saveInteractionSource = remember { MutableInteractionSource() }
+                // 渐变药丸：52dp 高 / 26dp 圆角，品牌 → 青玉；Brush 与 Shape 都 remember 缓存
+                val saveShape = remember { RoundedCornerShape(26.dp) }
+                val saveBrush = remember(palette.brand, palette.brandAlt) {
+                    Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
+                }
+                Button(
+                    onClick = {
+                        val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
+                        if (amountDouble > 0 && category.isNotEmpty()) {
+                            val savedTransaction = existingTransaction?.copy(
+                                amount = amountDouble, category = category, note = note,
+                                date = date, type = type, currency = selectedCurrency
+                            ) ?: Transaction(
+                                amount = amountDouble, category = category, note = note,
+                                date = date, type = type, currency = selectedCurrency
                             )
+                            if (existingTransaction == null) viewModel.addTransaction(savedTransaction)
+                            else viewModel.updateTransaction(savedTransaction)
+                            if (note.isNotBlank()) {
+                                viewModel.addRecentNote(note)
+                            }
+                            if (syncToRenQing && existingTransaction == null) {
+                                renQingViewModel.addRenQingEventFromTransaction(
+                                    amountDouble, type, category, note, date,
+                                    contactId = selectedContact?.id ?: 0,
+                                    contactName = selectedContact?.name ?: ""
+                                )
+                            }
+                            onSaved()
                         }
-                        onSaved()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .height(50.dp)
-                    .pressScale(saveInteractionSource), // iOS-style interactive feedback
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (type == TransactionType.EXPENSE) expenseColor else incomeColor
-                ),
-                interactionSource = saveInteractionSource,
-                elevation = appButtonElevation()
-            ) {
-                Text(if (existingTransaction == null) "保存" else "保存修改", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LiquidSpace.PagePadding)
+                        .height(52.dp)
+                        .clip(saveShape)
+                        .background(saveBrush)
+                        .pressScale(saveInteractionSource), // iOS-style interactive feedback
+                    shape = saveShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    interactionSource = saveInteractionSource,
+                    elevation = null
+                ) {
+                    // 文字颜色沿用 Button 的 contentColor（白色 / 禁用态 onSurfaceVariant）
+                    Text(
+                        text = if (existingTransaction == null) "保存" else "保存修改",
+                        style = LiquidType.BarTitle
+                    )
+                }
             }
         }
     }
@@ -453,86 +584,200 @@ private fun RowScope.CategoryChip(cat: String, icon: String, selected: Boolean, 
         animationSpec = MotionSprings.interactive(),
         label = "catAlpha"
     )
-    val accentColor = MaterialTheme.colorScheme.secondary
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val accentColor = palette.brand
+    val unselectedContainer = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val unselectedLabel = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Card(
+    // 恢复原版的方形整块样式：占满三等分宽度、上下 12dp 内边距，点击区域明显大于圆形方案。
+    // 只替换配色为 Liquid token：选中 = 品牌色 16% 底 + 1.5dp 品牌色描边，未选中 = onSurface 6% 底。
+    val chipShape = remember { RoundedCornerShape(LiquidRadius.Sm) }
+    Column(
         modifier = Modifier
             .weight(1f)
             .scale(scale)
-            .pressScale(chipInteractionSource) // iOS-style interactive feedback
+            .pressScale(chipInteractionSource)
+            .clip(chipShape)
+            .background(if (selected) accentColor.copy(alpha = 0.16f) else unselectedContainer)
+            .then(if (selected) Modifier.border(1.5.dp, accentColor, chipShape) else Modifier)
             .clickable(
                 interactionSource = chipInteractionSource,
                 indication = null
-            ) { onClick() },
-        shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) accentColor.copy(alpha = 0.15f)
-            else MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = if (selected) {
-            BorderStroke(1.dp, accentColor.copy(alpha = 0.3f))
-        } else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) { onClick() }
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp)
-                .alpha(iconAlpha),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(text = icon, fontSize = 24.sp)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = cat,
-                fontSize = 12.sp,
-                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            )
-        }
+        Text(
+            text = icon,
+            fontSize = 24.sp,
+            modifier = Modifier.alpha(iconAlpha)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = cat,
+            style = LiquidType.Chip,
+            color = if (selected) accentColor else unselectedLabel,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
-@Preview(showBackground = true, heightDp = 750)
+@Preview(showBackground = true, heightDp = 900)
 @Composable
 private fun AddTransactionScreenPreview() {
     InkQilinLedgerTheme {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("记一笔", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    AssistChip(onClick = {}, label = { Text("2024-05-11") }, leadingIcon = { Icon(Icons.Default.DateRange, null, modifier = Modifier.size(18.dp)) }, shape = RoundedCornerShape(10.dp), border = null)
-                }
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(0xFFFF3B30)).padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text("支出", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-                    Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text("收入", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp) }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(0.dp)) {
-                    OutlinedTextField(value = "35.50", onValueChange = {}, label = { Text("金额") }, prefix = { Text("¥ ", fontWeight = FontWeight.Bold, fontSize = 20.sp) }, modifier = Modifier.fillMaxWidth().padding(4.dp), shape = RoundedCornerShape(14.dp), textStyle = LocalTextStyle.current.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold), singleLine = true)
-                }
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("选择分类", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = {}) { Text("+ 新增") }
-                }
-                val cats = listOf("餐饮" to "🍜", "交通" to "🚌", "购物" to "🛒")
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    cats.forEachIndexed { i, (name, icon) ->
-                        val accent = MaterialTheme.colorScheme.secondary
-                        Card(modifier = Modifier.weight(1f), shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-                            colors = CardDefaults.cardColors(containerColor = if (i == 0) accent.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant),
-                            border = if (i == 0) BorderStroke(1.dp, accent.copy(alpha = 0.3f)) else null,
-                            elevation = CardDefaults.cardElevation(0.dp)) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(icon, fontSize = 24.sp); Spacer(Modifier.height(4.dp)); Text(name, fontSize = 12.sp, color = if (i == 0) accent else MaterialTheme.colorScheme.onSurface, fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal) }
+        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val palette = LiquidColors.of(isDark)
+        Box(modifier = Modifier.fillMaxSize()) {
+            LiquidBackdrop(isDark = isDark)
+            Column(modifier = Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+                Text(
+                    text = "记一笔",
+                    style = LiquidType.ScreenTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp)
+                )
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .background(palette.expense.copy(alpha = 0.14f)).padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("支出", color = palette.expense, fontWeight = FontWeight.SemiBold, style = LiquidType.ListTitle)
+                        }
+                        Box(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("收入", color = MaterialTheme.colorScheme.onSurfaceVariant, style = LiquidType.ListTitle)
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), shape = com.inkqilin.ledger.ui.theme.Corners.Md, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(0.dp)) {
-                    OutlinedTextField(value = "午餐", onValueChange = {}, label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth().padding(4.dp), shape = RoundedCornerShape(14.dp))
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Md,
+                    isDark = isDark
+                ) {
+                    Text("金额", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "¥ 126.00",
+                        style = LiquidType.DisplayL.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "86 + 40",
+                        style = LiquidType.Caption.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("日期", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface)
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("2024-05-11", style = LiquidType.ListTitle) },
+                            leadingIcon = { Icon(Icons.Default.DateRange, null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = null
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("选择分类", style = LiquidType.ListTitle, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    TextButton(onClick = {}) { Text("+ 新增", style = LiquidType.Chip, color = palette.brand) }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                val cats = listOf("餐饮" to "🍜", "交通" to "🚌", "购物" to "🛒")
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    cats.forEachIndexed { i, (name, icon) ->
+                        val selected = i == 0
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .clip(RoundedCornerShape(LiquidRadius.Sm))
+                                    .background(
+                                        if (selected) palette.brand.copy(alpha = 0.16f)
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                    )
+                                    .then(if (selected) Modifier.border(1.5.dp, palette.brand, RoundedCornerShape(LiquidRadius.Sm)) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(icon, fontSize = 22.sp)
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = name,
+                                style = LiquidType.Chip,
+                                color = if (selected) palette.brand else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
+                ) {
+                    OutlinedTextField(
+                        value = "午餐",
+                        onValueChange = {},
+                        label = { Text("备注（可选）") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(LiquidRadius.Xs),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent
+                        )
+                    )
                 }
                 Spacer(modifier = Modifier.height(24.dp))
-                Button(onClick = {}, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(52.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF3B30))) { Text("保存", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LiquidSpace.PagePadding)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("保存", style = LiquidType.BarTitle, color = Color.White)
+                }
             }
         }
     }

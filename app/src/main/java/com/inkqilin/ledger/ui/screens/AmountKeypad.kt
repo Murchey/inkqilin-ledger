@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,10 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import android.view.HapticFeedbackConstants
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -225,6 +234,35 @@ private data class KeypadKey(
     val span: Int = 1
 )
 
+/**
+ * 明暗判定沿用主题背景亮度（与 MainScreen 的 dock 判定一致），
+ * 这样手动切换亮/暗模式时键盘配色跟随，而不是只看系统设置。
+ */
+@Composable
+private fun keypadIsDarkScheme(): Boolean =
+    MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+/**
+ * 键盘板面底色（spec §1 / §2）：纯色平铺，暗色 = cardStrength 叠 cardWhiteLiftStrong，
+ * 亮色 = cardStrength；**不做**渐变、高光、模糊。
+ */
+@Composable
+private fun keypadSheetColor(): Color {
+    val palette = LiquidColors.of(keypadIsDarkScheme())
+    return if (palette.isDark) {
+        palette.cardWhiteLiftStrong.compositeOver(palette.cardStrength)
+    } else {
+        palette.cardStrength
+    }
+}
+
+/** 键盘顶部 1.dp 分隔线：暗色 cardBorderDark，亮色 cardBorderLightBottom。 */
+@Composable
+private fun keypadTopDividerColor(): Color {
+    val palette = LiquidColors.of(keypadIsDarkScheme())
+    return if (palette.isDark) palette.cardBorderDark else palette.cardBorderLightBottom
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AmountKeypad(
@@ -305,11 +343,27 @@ fun AmountKeypad(
                 exit = slideOutVertically(animationSpec = tween(180)) { it } + fadeOut(tween(180)),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
+                // 板面：只圆上方两角 28.dp（LiquidRadius.Lg），纯色平铺
+                val sheetShape = RoundedCornerShape(
+                    topStart = LiquidRadius.Lg,
+                    topEnd = LiquidRadius.Lg
+                )
+                val sheetColor = keypadSheetColor()
+                val topDividerColor = keypadTopDividerColor()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(com.inkqilin.ledger.ui.theme.Corners.SheetTop)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .clip(sheetShape)
+                        .background(sheetColor)
+                        .drawBehind {
+                            // 顶部 1.dp 分隔线，贴着板面上沿绘制
+                            drawLine(
+                                color = topDividerColor,
+                                start = Offset(0f, 0.5.dp.toPx()),
+                                end = Offset(size.width, 0.5.dp.toPx()),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
@@ -354,22 +408,23 @@ private fun AmountKeypadHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            // 算式预览：Caption 12/16
             Text(
                 text = expression.ifBlank { "输入金额" },
-                style = MaterialTheme.typography.labelMedium,
+                style = LiquidType.Caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
+            // 金额：DisplayL 等宽数字
             Text(
                 text = if (preview != null && preview >= 0) {
                     "¥${AmountExpressionEvaluator.formatDisplay(preview)}"
                 } else {
                     "—"
                 },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = LiquidType.DisplayL.tabularNumbers(),
                 color = if (preview != null && preview >= 0) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
@@ -444,55 +499,62 @@ private fun KeyButton(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = when (key.kind) {
-        KeyKind.DIGIT -> MaterialTheme.colorScheme.surfaceVariant
-        KeyKind.OPERATOR -> MaterialTheme.colorScheme.primaryContainer
-        KeyKind.ACTION -> MaterialTheme.colorScheme.surfaceVariant
-        KeyKind.CONFIRM -> MaterialTheme.colorScheme.primary
-    }
-    val contentColor = when (key.kind) {
+    // 键位改成"无边框、无实心键帽"：只有文字 + 14.dp 圆角的按下底色
+    val palette = LiquidColors.of(keypadIsDarkScheme())
+    val textColor = when (key.kind) {
         KeyKind.DIGIT -> MaterialTheme.colorScheme.onSurface
-        KeyKind.OPERATOR -> MaterialTheme.colorScheme.onPrimaryContainer
+        KeyKind.OPERATOR -> palette.brand
         KeyKind.ACTION -> MaterialTheme.colorScheme.onSurfaceVariant
-        KeyKind.CONFIRM -> MaterialTheme.colorScheme.onPrimary
+        KeyKind.CONFIRM -> palette.brand
+    }
+    // 数字 22sp Normal；运算键 22sp SemiBold；图标键（AC / ⌫）按符号大小区分
+    val textStyle = when (key.kind) {
+        KeyKind.DIGIT -> TextStyle(fontWeight = FontWeight.Normal, fontSize = 22.sp)
+        KeyKind.OPERATOR -> TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+        KeyKind.ACTION -> if (key.label == "⌫") {
+            TextStyle(fontWeight = FontWeight.Normal, fontSize = 20.sp)
+        } else {
+            TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
+        KeyKind.CONFIRM -> TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     }
 
-    Button(
-        onClick = {
-            when (key.kind) {
-                KeyKind.CONFIRM -> onConfirm()
-                KeyKind.ACTION -> when (key.label) {
-                    "AC" -> onValueChange("")
-                    "⌫" -> onValueChange(value.dropLast(1))
-                }
-                KeyKind.OPERATOR, KeyKind.DIGIT ->
-                    onValueChange(AmountExpressionEvaluator.appendToken(value, key.label))
-            }
-        },
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressColor = if (pressed) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    } else {
+        Color.Transparent
+    }
+
+    Box(
         modifier = modifier
             .height(52.dp)
+            .clip(RoundedCornerShape(LiquidRadius.Xs))
+            .background(pressColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = {
+                    when (key.kind) {
+                        KeyKind.CONFIRM -> onConfirm()
+                        KeyKind.ACTION -> when (key.label) {
+                            "AC" -> onValueChange("")
+                            "⌫" -> onValueChange(value.dropLast(1))
+                        }
+                        KeyKind.OPERATOR, KeyKind.DIGIT ->
+                            onValueChange(AmountExpressionEvaluator.appendToken(value, key.label))
+                    }
+                }
+            )
             .semantics { contentDescription = key.description },
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = contentColor
-        ),
-        contentPadding = ButtonDefaults.ContentPadding,
-        elevation = null
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = key.label,
-            fontSize = when (key.kind) {
-                KeyKind.DIGIT -> 20.sp
-                KeyKind.OPERATOR -> 22.sp
-                KeyKind.ACTION -> 14.sp
-                KeyKind.CONFIRM -> 16.sp
-            },
-            fontWeight = when (key.kind) {
-                KeyKind.DIGIT, KeyKind.CONFIRM -> FontWeight.SemiBold
-                KeyKind.OPERATOR -> FontWeight.Bold
-                KeyKind.ACTION -> FontWeight.Medium
-            },
+            style = textStyle,
+            color = textColor,
             textAlign = TextAlign.Center,
             maxLines = 1
         )
