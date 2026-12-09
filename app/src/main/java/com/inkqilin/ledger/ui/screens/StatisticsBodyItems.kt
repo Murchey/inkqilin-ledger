@@ -51,6 +51,9 @@ import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
@@ -90,58 +93,52 @@ fun LazyListScope.StatisticsBodyItems(
 ) {
         item(key = "total_card") {
             Spacer(modifier = Modifier.height(24.dp))
-            val totalShape = RoundedCornerShape(20.dp)
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
             val totalInteractionSource = remember { MutableInteractionSource() }
-            Card(
+            // 卡片容器统一走 LiquidCard(Glass, Md)：材质 / 圆角 / 内边距全部由组件内部决定
+            LiquidCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .pressScale(totalInteractionSource)
-                    .frostedGlass(totalShape, isDark),
-                shape = totalShape,
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    .padding(horizontal = LiquidSpace.PagePadding)
+                    .pressScale(totalInteractionSource),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDark
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(
-                        text = selectedPeriod.label + "总" + if (selectedType == TransactionType.EXPENSE) "支出" else "收入",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${currencySymbol}${String.format("%.2f", totalAmount)}",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "共 ${filteredTransactions.size} 笔记录",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = selectedPeriod.label + "总" + if (selectedType == TransactionType.EXPENSE) "支出" else "收入",
+                    style = LiquidType.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${currencySymbol}${String.format("%.2f", totalAmount)}",
+                    style = LiquidType.DisplayM.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "共 ${filteredTransactions.size} 笔记录",
+                    style = LiquidType.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         item {
             Spacer(modifier = Modifier.height(12.dp))
-            val compShape = RoundedCornerShape(20.dp)
             val isDarkComp = MaterialTheme.colorScheme.background.luminance() < 0.5f
             val compInteractionSource = remember { MutableInteractionSource() }
-            Card(
+            LiquidCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .pressScale(compInteractionSource)
-                    .frostedGlass(compShape, isDarkComp),
-                shape = compShape,
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    .padding(horizontal = LiquidSpace.PagePadding)
+                    .pressScale(compInteractionSource),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDarkComp
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -149,7 +146,7 @@ fun LazyListScope.StatisticsBodyItems(
                     ) {
                         Text(
                             text = "环比上期",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = LiquidType.CardTitle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -163,14 +160,14 @@ fun LazyListScope.StatisticsBodyItems(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "${if (isUp) "+" else ""}${String.format("%.1f", changePercent)}%",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
+                                style = LiquidType.ListTitle.tabularNumbers(),
+                                fontWeight = FontWeight.SemiBold,
                                 color = if (isUp) expenseColor else incomeColor
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "上期 ${currencySymbol}${String.format("%.2f", previousTotal)}",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = LiquidType.Caption.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -195,13 +192,12 @@ fun LazyListScope.StatisticsBodyItems(
                     ) {
                         Text(
                             text = "日均支出",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = LiquidType.Caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = "${currencySymbol}${String.format("%.2f", avgDailyExpense)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
+                            style = LiquidType.ListTitle.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -217,7 +213,7 @@ fun LazyListScope.StatisticsBodyItems(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = LiquidSpace.PagePadding),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -225,49 +221,42 @@ fun LazyListScope.StatisticsBodyItems(
                         text = if (showPieChart.value) "分类占比" else "趋势图",
                         style = MaterialTheme.typography.titleMedium
                     )
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(2.dp)
+                    // 趋势 / 占比 切换：与全站分段控件同款（玻璃外框 + 品牌 16% 选中块）
+                    val chartIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val chartPalette = LiquidColors.of(chartIsDark)
+                    LiquidCard(
+                        material = LiquidMaterial.Glass,
+                        size = LiquidSize.Sm,
+                        isDark = chartIsDark,
+                        contentPadding = 4.dp
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (!showPieChart.value) MaterialTheme.colorScheme.primary
-                                    else Color.Transparent
-                                )
-                                .clickable { showPieChart.value = false }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                "趋势",
-                                fontSize = 12.sp,
-                                fontWeight = if (!showPieChart.value) FontWeight.Bold else FontWeight.Normal,
-                                color = if (!showPieChart.value) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (showPieChart.value) MaterialTheme.colorScheme.primary
-                                    else Color.Transparent
-                                )
-                                .clickable { showPieChart.value = true }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "占比",
-                                fontSize = 12.sp,
-                                fontWeight = if (showPieChart.value) FontWeight.Bold else FontWeight.Normal,
-                                color = if (showPieChart.value) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            listOf(false to "趋势", true to "占比").forEach { (isPie, label) ->
+                                val selected = showPieChart.value == isPie
+                                Box(
+                                    modifier = Modifier
+                                        .width(52.dp)
+                                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                        .background(
+                                            if (selected) chartPalette.brand.copy(alpha = 0.16f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { showPieChart.value = isPie }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = LiquidType.Chip,
+                                        color = if (selected) chartPalette.brand
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -277,23 +266,21 @@ fun LazyListScope.StatisticsBodyItems(
                 var tooltipIndex by remember { mutableStateOf<Int?>(null) }
                 val hasAnyData = barChartData.any { it.second > 0 }
 
-                val chartShape = com.inkqilin.ledger.ui.theme.Corners.Lg
                 val isDarkChart = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 val chartInteractionSource = remember { MutableInteractionSource() }
-                Card(
+                LiquidCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .pressScale(chartInteractionSource)
-                        .frostedGlass(chartShape, isDarkChart),
-                    shape = chartShape,
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        .padding(horizontal = LiquidSpace.PagePadding)
+                        .pressScale(chartInteractionSource),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Md,
+                    isDark = isDarkChart
                 ) {
                     if (!showPieChart.value) {
                         // Bar chart mode
                         if (hasAnyData) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column {
                                 AnimatedBarChart(
                                     data = barChartData,
                                     accentColor = accentColor,
@@ -387,7 +374,7 @@ fun LazyListScope.StatisticsBodyItems(
             Text(
                 text = "分类排行",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding)
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -425,8 +412,9 @@ fun LazyListScope.StatisticsBodyItems(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                        .clip(com.inkqilin.ledger.ui.theme.Corners.Md)
+                        .padding(horizontal = LiquidSpace.PagePadding, vertical = 4.dp)
+                        // 外层裁剪圆角与 LiquidCard(Md) 的 24dp 对齐，避免卡片圆角被裁切
+                        .clip(RoundedCornerShape(LiquidRadius.Md))
                 ) {
                     // 滑动展示的编辑按钮
                     Box(
@@ -448,7 +436,7 @@ fun LazyListScope.StatisticsBodyItems(
 
                     // 前景内容
                     val cardInteractionSource = remember { MutableInteractionSource() }
-                    Card(
+                    LiquidCard(
                         modifier = Modifier
                             .offset { IntOffset(offsetX.roundToInt(), 0) }
                             .fillMaxWidth()
@@ -472,11 +460,11 @@ fun LazyListScope.StatisticsBodyItems(
                                 val dateRange = getDateRangeForPeriod(selectedPeriod, startDate, endDate)
                                 navController.navigateSingle("category_transactions/$categoryName/${selectedType.name}?startDate=${dateRange.first}&endDate=${dateRange.second}")
                             },
-                        shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        material = LiquidMaterial.Glass,
+                        size = LiquidSize.Md,
+                        isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -486,14 +474,14 @@ fun LazyListScope.StatisticsBodyItems(
                                     Text(category?.icon ?: "📋", modifier = Modifier.padding(end = 8.dp))
                                     Text(
                                         text = categoryName,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 15.sp
+                                        style = LiquidType.ListTitle,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                                 Text(
                                     text = "${currencySymbol}${String.format("%.2f", total)}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                    style = LiquidType.ListTitle.tabularNumbers(),
+                                    fontWeight = FontWeight.SemiBold,
                                     color = displayColor
                                 )
                             }
@@ -521,7 +509,7 @@ fun LazyListScope.StatisticsBodyItems(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "${String.format("%.1f", percentage * 100)}% · ${filteredTransactions.count { it.category == categoryName }} 笔",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = LiquidType.Caption.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

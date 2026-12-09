@@ -54,6 +54,9 @@ import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
@@ -535,30 +538,53 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)
     ) {
         item(key = "period_tabs") {
+            // 区间分段控件：LiquidCard(Glass, Sm) 作外框，内部四个选项等分；
+            // 选中块为品牌色 16% 底 + Xs 圆角，文字品牌色 SemiBold。onClick 与文案保持不变。
+            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val palette = LiquidColors.of(isDark)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp),
+                    .padding(start = LiquidSpace.PagePadding, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                LiquidCard(
+                    modifier = Modifier.weight(1f),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    contentPadding = 4.dp,
+                    isDark = isDark
                 ) {
-                TimePeriod.entries.forEach { period ->
-                    val selected = selectedPeriod == period
-                    BouncyTabItem(
-                        label = period.label,
-                        isSelected = selected,
-                        modifier = Modifier.weight(1f),
-                        onClick = { selectedPeriod = period }
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TimePeriod.entries.forEach { period ->
+                            val selected = selectedPeriod == period
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                    .background(
+                                        if (selected) palette.brand.copy(alpha = 0.16f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable { selectedPeriod = period }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = period.label,
+                                    style = LiquidType.CardTitle,
+                                    color = if (selected) palette.brand
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (selected) FontWeight.SemiBold
+                                    else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
                 }
-            }
                 IconButton(
                     onClick = {
                         showSubFilterBar = !showSubFilterBar
@@ -601,41 +627,66 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                         TimePeriod.CUSTOM -> emptyList()
                     }
                     if (subOptions.isNotEmpty()) {
-                        Row(
+                        // 子筛选分段控件：与区间条同一套 LiquidCard(Glass, Sm) 外框 + 品牌色 16% 选中块；
+                        // 选项数量不定，保持横向滚动、按内容宽度排布。onClick 与文案保持不变。
+                        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                        val palette = LiquidColors.of(isDark)
+                        LiquidCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .horizontalScroll(rememberScrollState())
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .padding(horizontal = LiquidSpace.PagePadding),
+                            material = LiquidMaterial.Glass,
+                            size = LiquidSize.Sm,
+                            contentPadding = 4.dp,
+                            isDark = isDark
                         ) {
-                            subOptions.forEachIndexed { index, label ->
-                                val isSelected = when (selectedPeriod) {
-                                    TimePeriod.YEAR -> selectedSubFilter == index + 1
-                                    TimePeriod.MONTH -> selectedSubFilter == index + 1
-                                    TimePeriod.WEEK -> selectedWeekOffset == (index - 1)
-                                    else -> false
-                                }
-                                BouncyTabItem(
-                                    label = label,
-                                    isSelected = isSelected,
-                                    onClick = {
-                                        when (selectedPeriod) {
-                                            TimePeriod.YEAR -> {
-                                                selectedSubFilter = if (isSelected) null else index + 1
-                                            }
-                                            TimePeriod.MONTH -> {
-                                                selectedSubFilter = if (isSelected) null else index + 1
-                                            }
-                                            TimePeriod.WEEK -> {
-                                                selectedWeekOffset = if (isSelected) null else (index - 1)
-                                            }
-                                            else -> {}
-                                        }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                subOptions.forEachIndexed { index, label ->
+                                    val isSelected = when (selectedPeriod) {
+                                        TimePeriod.YEAR -> selectedSubFilter == index + 1
+                                        TimePeriod.MONTH -> selectedSubFilter == index + 1
+                                        TimePeriod.WEEK -> selectedWeekOffset == (index - 1)
+                                        else -> false
                                     }
-                                )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                            .background(
+                                                if (isSelected) palette.brand.copy(alpha = 0.16f)
+                                                else Color.Transparent
+                                            )
+                                            .clickable {
+                                                when (selectedPeriod) {
+                                                    TimePeriod.YEAR -> {
+                                                        selectedSubFilter = if (isSelected) null else index + 1
+                                                    }
+                                                    TimePeriod.MONTH -> {
+                                                        selectedSubFilter = if (isSelected) null else index + 1
+                                                    }
+                                                    TimePeriod.WEEK -> {
+                                                        selectedWeekOffset = if (isSelected) null else (index - 1)
+                                                    }
+                                                    else -> {}
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = LiquidType.CardTitle,
+                                            color = if (isSelected) palette.brand
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold
+                                            else FontWeight.Normal
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -649,7 +700,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = LiquidSpace.PagePadding),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -671,37 +722,45 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
 
         item(key = "type_toggle") {
             Spacer(modifier = Modifier.height(16.dp))
-            Row(
+            // 收支切换：与区间条同一套分段样式，但选中色沿用设置里的自定义收支色
+            // （本文件已 collect 的 viewModel.incomeColor / expenseColor），不写死颜色。
+            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            LiquidCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = LiquidSpace.PagePadding),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                contentPadding = 4.dp,
+                isDark = isDark
             ) {
-                listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (type, label) ->
-                    val selected = selectedType == type
-                    val accentColor = if (type == TransactionType.EXPENSE) expenseColor else incomeColor
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) accentColor
-                                else MaterialTheme.colorScheme.surfaceVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (type, label) ->
+                        val selected = selectedType == type
+                        val accentColor = if (type == TransactionType.EXPENSE) expenseColor else incomeColor
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(
+                                    if (selected) accentColor.copy(alpha = 0.16f)
+                                    else Color.Transparent
+                                )
+                                .clickable { selectedType = type }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = LiquidType.ListTitle,
+                                color = if (selected) accentColor
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
-                            .clickable { selectedType = type }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) Color.White
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 14.sp
-                        )
+                        }
                     }
                 }
             }
@@ -727,36 +786,37 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = LiquidSpace.PagePadding),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val currencyIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val currencyPalette = LiquidColors.of(currencyIsDark)
                     Text(
                         text = "币种：",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = LiquidType.Caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     var currencyMenuExpanded by remember { mutableStateOf(false) }
                     Box {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(currencyPalette.brand.copy(alpha = 0.16f))
                                 .clickable { currencyMenuExpanded = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val selectedAsset = allAssets.firstOrNull { it.code == selectedCurrencyCode }
                             Text(
                                 text = selectedAsset?.name ?: (defaultAsset?.name ?: "全部"),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = LiquidType.Chip,
+                                color = currencyPalette.brand
                             )
                             Icon(
                                 Icons.Default.ArrowDropDown,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = currencyPalette.brand,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
