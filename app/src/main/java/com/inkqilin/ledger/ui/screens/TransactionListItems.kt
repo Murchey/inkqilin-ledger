@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -43,6 +44,9 @@ import androidx.activity.compose.BackHandler
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import androidx.core.graphics.toColorInt
@@ -85,7 +89,8 @@ fun SwipeableTransactionItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(com.inkqilin.ledger.ui.theme.Corners.Md)
+            // 滑动轨道的圆角跟随卡片：LiquidCard(Sm) = LiquidRadius.Sm，避免轨道底衬从卡片圆角外露出
+            .clip(RoundedCornerShape(LiquidRadius.Sm))
             .background(MaterialTheme.colorScheme.surface.copy(alpha = trackAlpha))
     ) {
         if (menuProgress > 0.02f) {
@@ -152,6 +157,9 @@ fun SwipeableTransactionItem(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+// translucent 保留为调用方的透明度契约：具体透明度由上层底衬（SwipeableTransactionItem）实现，
+// LiquidCard 不暴露 alpha 参数，故此处不再直接消费该标志。
+@Suppress("UNUSED_PARAMETER")
 
 @Composable
 fun TransactionItem(
@@ -184,60 +192,49 @@ fun TransactionItem(
     val expenseColor = resolvedExpenseColor ?: Color(expenseColorHex.toColorInt())
 
     val interactionSource = remember { MutableInteractionSource() }
-    // Card 本身必须透明/半透明，否则外层半透明底会被完全盖住
-    val cardContainer = if (translucent) {
-        Color.Transparent
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    // 卡片材质统一交给 LiquidCard（Glass）：圆角 / 内边距 / 描边 / 高光都由组件按 size 决定，
+    // 这里不再自写 shape、elevation 与 padding。translucent 语义仍由上层
+    // SwipeableTransactionItem 的底衬承担（透出背景图）。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
 
-    Card(
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interactionSource),
-        shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-        colors = CardDefaults.cardColors(
-            containerColor = cardContainer,
-            disabledContainerColor = cardContainer
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp,
-            pressedElevation = 0.dp
-        ),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        onClick = onClick,
+        // 传入外部交互源，pressScale 才能收到按压事件（否则按压缩放动画不生效）
         interactionSource = interactionSource,
-        onClick = onClick
+        isDark = isDark
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 分类图标：38dp 圆形 + 品牌色 14% 底（与设置页 SettingsLeadingIcon 同一规格）
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (isIncome) incomeColor.copy(alpha = 0.1f)
-                        else expenseColor.copy(alpha = 0.1f)
-                    ),
+                    .size(38.dp)
+                    .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
+                // emoji 字形尺寸（非文本字阶），保持图标视觉大小
                 Text(text = icon, fontSize = 20.sp)
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = transaction.category,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
+                    style = LiquidType.ListTitle,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (transaction.note.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = transaction.note,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = LiquidType.Caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
@@ -246,16 +243,14 @@ fun TransactionItem(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "${if (isIncome) "+" else "-"}${currencySymbol}${amountText}",
-                    color = if (isIncome) incomeColor else expenseColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    style = LiquidType.CardTitle.tabularNumbers(),
+                    color = if (isIncome) incomeColor else expenseColor
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = dateStr,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
+                    style = LiquidType.Micro.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

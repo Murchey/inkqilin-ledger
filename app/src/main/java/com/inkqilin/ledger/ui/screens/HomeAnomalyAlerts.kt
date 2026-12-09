@@ -7,7 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.ripple.rememberRipple
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -37,6 +38,9 @@ import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
@@ -58,42 +62,34 @@ internal fun AnomalyAlertCard(
 
     if (anomalies.isEmpty()) return
 
-    val shape = com.inkqilin.ledger.ui.theme.Corners.Lg
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    Card(
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .frostedGlass(shape, isDark),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .padding(horizontal = LiquidSpace.PagePadding),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Notifications,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    AnomalyLeadingIcon(Icons.Default.Notifications)
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "消费提醒",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = LiquidType.CardTitle,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "${anomalies.size}",
-                        fontSize = 12.sp,
+                        style = LiquidType.Micro.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -138,43 +134,38 @@ internal fun AnomalyAlertCard(
     isLoading: Boolean = false,
     onRefresh: () -> Unit = {}
 ) {
-    val shape = com.inkqilin.ledger.ui.theme.Corners.Lg
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    Card(
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .frostedGlass(shape, isDark),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .padding(horizontal = LiquidSpace.PagePadding),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Notifications,
-                        contentDescription = null,
-                        tint = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                    AnomalyLeadingIcon(
+                        icon = Icons.Default.Notifications,
+                        tint = if (isFailed) MaterialTheme.colorScheme.error else null
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "消费提醒",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = LiquidType.CardTitle,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (!isFailed && aiAlerts.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "${aiAlerts.size}",
-                            fontSize = 12.sp,
+                            style = LiquidType.Micro.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -215,13 +206,13 @@ internal fun AnomalyAlertCard(
             if (isFailed) {
                 Text(
                     text = "AI 分析暂不可用，请检查 API 配置或点击刷新按钮重试",
-                    fontSize = 13.sp,
+                    style = LiquidType.Body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else if (aiAlerts.isEmpty()) {
                 Text(
                     text = "暂无消费提醒，继续保持良好习惯！",
-                    fontSize = 13.sp,
+                    style = LiquidType.Body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
@@ -239,65 +230,57 @@ internal fun AnomalyAlertCard(
 @Composable
 internal fun AiAnomalyAlertItem(alert: com.inkqilin.ledger.service.AiAlert) {
     var expanded by remember { mutableStateOf(false) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    // 严重度色走 token 层（原先为写死 hex），条目本身的点击行为不变
     val alertColor = when (alert.severity) {
-        "warning" -> Color(0xFFF44336)
-        else -> Color(0xFFFF9800)
+        "warning" -> palette.expense
+        else -> palette.warn
     }
     val alertIcon = when (alert.severity) {
         "warning" -> Icons.Default.Warning
         else -> Icons.Default.Info
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = alertColor.copy(alpha = 0.05f)
-        )
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        onClick = { expanded = !expanded },
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        alertIcon,
-                        contentDescription = null,
-                        tint = alertColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = alert.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                AnomalyLeadingIcon(alertIcon)
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = alert.percent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = alertColor
+                    text = alert.title,
+                    style = LiquidType.ListTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
             }
+            Text(
+                text = alert.percent,
+                style = LiquidType.CardTitle.tabularNumbers(),
+                color = alertColor
+            )
+        }
 
-            AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 8.dp)) {
-                    Text(
-                        text = alert.detail,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.padding(top = 8.dp)) {
+                Text(
+                    text = alert.detail,
+                    style = LiquidType.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -306,58 +289,72 @@ internal fun AiAnomalyAlertItem(alert: com.inkqilin.ledger.service.AiAlert) {
 @Composable
 internal fun AnomalyAlertItem(anomaly: AnomalyInfo) {
     var expanded by remember { mutableStateOf(false) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = anomaly.color.copy(alpha = 0.05f)
-        )
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        onClick = { expanded = !expanded },
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        anomaly.icon,
-                        contentDescription = null,
-                        tint = anomaly.color,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = anomaly.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                AnomalyLeadingIcon(anomaly.icon)
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = anomaly.changePercent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = anomaly.color
+                    text = anomaly.title,
+                    style = LiquidType.ListTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
             }
+            Text(
+                text = anomaly.changePercent,
+                style = LiquidType.CardTitle.tabularNumbers(),
+                color = anomaly.color
+            )
+        }
 
-            AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 8.dp)) {
-                    Text(
-                        text = anomaly.detail,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.padding(top = 8.dp)) {
+                Text(
+                    text = anomaly.detail,
+                    style = LiquidType.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+    }
+}
+
+/**
+ * 卡片内图标容器：38dp 圆形 + 品牌色 14% 底，图标 20dp、品牌色 tint。
+ * 与设置页 SettingsLeadingIcon 同一套视觉规格；[tint] 仅在需要语义色（如失败态）时覆盖。
+ */
+@Composable
+private fun AnomalyLeadingIcon(icon: ImageVector, tint: Color? = null) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val iconTint = tint ?: palette.brand
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .background(color = iconTint.copy(alpha = 0.14f), shape = CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

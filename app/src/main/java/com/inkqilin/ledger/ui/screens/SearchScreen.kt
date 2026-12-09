@@ -19,16 +19,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.SearchSummary
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.theme.InkQilinLedgerTheme
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.text.SimpleDateFormat
@@ -104,6 +112,10 @@ fun SearchScreen(
     val incomeColor = Color(android.graphics.Color.parseColor(incomeColorHex))
     val expenseColor = Color(android.graphics.Color.parseColor(expenseColorHex))
 
+    // Liquid Ink 视觉层：暗色判断与调色板（只影响绘制，不参与任何业务数据）
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+
     fun performSearch() {
         submittedQuery = query.trim()
         submittedDateMode = dateMode
@@ -115,10 +127,11 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = LiquidSpace.PagePadding)
     ) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
+        // 页头：标题 + 本次检索的收支合计（金额等宽数字）
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -126,56 +139,71 @@ fun SearchScreen(
         ) {
             Text(
                 text = if (hasSearched) "结果 ${searchResults.size} 条" else "搜索交易",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = LiquidType.BarTitle,
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (hasSearched) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "支 ¥${money(summary.expenseTotal)}",
-                        color = expenseColor,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        style = LiquidType.CardTitle.tabularNumbers(),
+                        color = expenseColor
                     )
                     Text(
                         text = "收 ¥${money(summary.incomeTotal)}",
-                        color = incomeColor,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        style = LiquidType.CardTitle.tabularNumbers(),
+                        color = incomeColor
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("搜索分类或备注...") },
-            leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            },
-            trailingIcon = {
-                if (query.isNotBlank() || mode != SearchDateMode.ALL) {
-                    IconButton(onClick = { performSearch() }) {
-                        Icon(Icons.Default.Search, contentDescription = "搜索", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { performSearch() }),
-            shape = RoundedCornerShape(14.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent
-            )
-        )
-
         Spacer(modifier = Modifier.height(12.dp))
+
+        // 搜索框：玻璃卡作外框（4dp 内边距），输入框自身去边框、去填充
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth(),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Sm,
+            isDark = isDark,
+            contentPadding = 4.dp
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        text = "搜索分类或备注...",
+                        style = LiquidType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    // 与设置页同款：38dp 圆形 + 品牌色 14% 底 + 品牌色图标
+                    SettingsLeadingIcon(Icons.Default.Search)
+                },
+                trailingIcon = {
+                    if (query.isNotBlank() || mode != SearchDateMode.ALL) {
+                        IconButton(onClick = { performSearch() }) {
+                            Icon(Icons.Default.Search, contentDescription = "搜索", tint = palette.brand)
+                        }
+                    }
+                },
+                singleLine = true,
+                textStyle = LiquidType.Body,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { performSearch() }),
+                shape = RoundedCornerShape(LiquidRadius.Xs),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
         // ── 日期筛选：分段控件 ──
         SearchDateSegmented(
@@ -194,79 +222,123 @@ fun SearchScreen(
 
         // ── 单日：一次点选日期即可查询 ──
         if (mode == SearchDateMode.SINGLE_DAY) {
-            Spacer(Modifier.height(8.dp))
-            Row(
+            Spacer(Modifier.height(LiquidSpace.CardGap))
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark,
+                contentPadding = 12.dp
             ) {
-                Text("日期", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (customStart > 0) daySdf.format(Date(customStart)) else "未选择",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = if (customStart > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { showStartPicker = true }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                TextButton(onClick = { showStartPicker = true }) { Text("更换日期") }
-                if (customStart > 0) {
-                    Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = { performSearch() }) { Text("查询") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsLeadingIcon(Icons.Default.DateRange)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "日期",
+                            style = LiquidType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (customStart > 0) daySdf.format(Date(customStart)) else "未选择",
+                            style = LiquidType.ListTitle.tabularNumbers(),
+                            color = if (customStart > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { showStartPicker = true }
+                                .padding(horizontal = 2.dp, vertical = 2.dp)
+                        )
+                    }
+                    TextButton(onClick = { showStartPicker = true }) {
+                        Text("更换日期", style = LiquidType.Body, color = palette.brand)
+                    }
+                    if (customStart > 0) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        TextButton(onClick = { performSearch() }) {
+                            Text("查询", style = LiquidType.Body, color = palette.brand)
+                        }
+                    }
                 }
             }
         }
 
         // ── 自定义区间 ──
         if (mode == SearchDateMode.CUSTOM) {
-            Spacer(Modifier.height(8.dp))
-            Row(
+            Spacer(Modifier.height(LiquidSpace.CardGap))
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark,
+                contentPadding = 12.dp
             ) {
-                Text("起", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                DateTextCell(
-                    value = if (customStart > 0) daySdf.format(Date(customStart)) else "—",
-                    onClick = { showStartPicker = true }
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("止", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                DateTextCell(
-                    value = if (customEnd > 0) daySdf.format(Date(customEnd)) else "—",
-                    onClick = { showEndPicker = true }
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = { performSearch() },
-                    enabled = customStart > 0 && customEnd > 0 && customEnd >= customStart
-                ) { Text("查询") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("起", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    DateTextCell(
+                        value = if (customStart > 0) daySdf.format(Date(customStart)) else "—",
+                        onClick = { showStartPicker = true }
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("止", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    DateTextCell(
+                        value = if (customEnd > 0) daySdf.format(Date(customEnd)) else "—",
+                        onClick = { showEndPicker = true }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { performSearch() },
+                        enabled = customStart > 0 && customEnd > 0 && customEnd >= customStart
+                    ) { Text("查询", style = LiquidType.Body) }
+                }
             }
         }
 
         // ── 已提交的筛选条件 ──
         if (hasSearched && dateFilterActive) {
             submittedRange?.let { (s, e) ->
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = when (submittedMode) {
-                        SearchDateMode.SINGLE_DAY -> "单日 ${daySdf.format(Date(s))}"
-                        SearchDateMode.WEEK -> "本周 ${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
-                        SearchDateMode.MONTH -> "本月 ${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
-                        SearchDateMode.YEAR -> "本年 ${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
-                        SearchDateMode.CUSTOM -> "${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
-                        else -> ""
-                    }.ifBlank { return@let },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                // 与原来的 `ifBlank { return@let }` 等价：区间文案为空则不显示这一行
+                val rangeLabel = when (submittedMode) {
+                    SearchDateMode.SINGLE_DAY -> "单日 ${daySdf.format(Date(s))}"
+                    SearchDateMode.WEEK -> "本周 ${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
+                    SearchDateMode.MONTH -> "本月 ${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
+                    SearchDateMode.YEAR -> "本年 ${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
+                    SearchDateMode.CUSTOM -> "${shortSdf.format(Date(s))}–${shortSdf.format(Date(e))}"
+                    else -> ""
+                }
+                if (rangeLabel.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(LiquidRadius.Sm))
+                            .background(palette.brand.copy(alpha = 0.10f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = palette.brand
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = rangeLabel,
+                            style = LiquidType.Caption.tabularNumbers(),
+                            color = palette.brand
+                        )
+                    }
+                }
             }
         }
 
@@ -277,20 +349,36 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("输入关键词或选择日期范围后搜索", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SettingsLeadingIcon(Icons.Default.Search)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        "输入关键词或选择日期范围后搜索",
+                        style = LiquidType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             !resultsReady -> TransactionListSkeleton(itemCount = 6)
             searchResults.isEmpty() -> Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    if (dateFilterActive && submittedQuery.isBlank()) "该日期范围内没有账单"
-                    else "没有找到相关账单",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SettingsLeadingIcon(Icons.Default.DateRange)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        if (dateFilterActive && submittedQuery.isBlank()) "该日期范围内没有账单"
+                        else "没有找到相关账单",
+                        style = LiquidType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
+            ) {
                 items(searchResults, key = { it.id }) { transaction ->
                     TransactionItem(
                         transaction = transaction,
@@ -354,73 +442,88 @@ fun SearchScreen(
     }
 }
 
-/** 日期筛选分段控件：单行、无 Chip 边框，选中态实心/文字加粗 */
+/**
+ * 日期筛选分段控件：LiquidCard(Glass, Sm) 作外框（4dp 内边距），
+ * 内部六项等分，选中块为品牌色 16% 底 + Xs 方形圆角 + 品牌色文字。
+ * 选择回调与文案保持不变。
+ */
 @Composable
 private fun SearchDateSegmented(
     selected: SearchDateMode,
     onSelect: (SearchDateMode) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark,
+        contentPadding = 4.dp
     ) {
-        SearchDateMode.entries.forEach { m ->
-            val isSelected = m == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        else Color.Transparent
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SearchDateMode.entries.forEach { m ->
+                val isSelected = m == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .background(
+                            if (isSelected) palette.brand.copy(alpha = 0.16f)
+                            else Color.Transparent
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(m) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = m.label,
+                        style = LiquidType.Chip,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.brand
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(m) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = m.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                }
             }
         }
     }
 }
 
+/** 自定义区间里的日期单元格：品牌色 10% 底 + Xs 方形圆角 + 等宽数字。 */
 @Composable
 private fun DateTextCell(value: String, onClick: () -> Unit) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .clip(RoundedCornerShape(LiquidRadius.Xs))
+            .background(palette.brand.copy(alpha = 0.10f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             Icons.Default.DateRange,
             contentDescription = null,
             modifier = Modifier.size(14.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = palette.brand
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium
+            style = LiquidType.Caption.tabularNumbers(),
+            fontWeight = FontWeight.Medium,
+            color = palette.brand
         )
     }
 }
@@ -504,7 +607,11 @@ private fun SearchScreenPreview() {
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("输入关键词后点击搜索", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "输入关键词后点击搜索",
+                        style = LiquidType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

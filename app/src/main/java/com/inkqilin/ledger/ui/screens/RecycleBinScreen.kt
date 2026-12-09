@@ -25,13 +25,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.util.NotificationHelper
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.screens.AppleDatePickerDialog
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -61,16 +71,49 @@ fun RecycleBinScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(Pair(0, "全部"), Pair(7, "近7天")).forEach {(days, label) ->
-                    val isActive = filterDays == days
-                    Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
-                            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent) {
-                        Text(label, modifier = Modifier.fillMaxWidth().clickable { filterDays = days }.padding(vertical = 6.dp),
-                             style = MaterialTheme.typography.labelMedium,
-                             color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    // Liquid Ink 视觉：页面底由外层 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不再铺底。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+
+    Column(modifier = Modifier.fillMaxSize()) {
+            // 筛选分段控件：LiquidCard(Glass, Sm) 作外框，内部两等分；
+            // 选中块为品牌色 16% 底 + Xs 圆角，文字品牌色 SemiBold。onClick 与文案保持不变。
+            LiquidCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LiquidSpace.PagePadding)
+                    .padding(top = 8.dp),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                contentPadding = 4.dp,
+                isDark = isDark
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(Pair(0, "全部"), Pair(7, "近7天")).forEach {(days, label) ->
+                        val isActive = filterDays == days
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(
+                                    if (isActive) palette.brand.copy(alpha = 0.16f) else Color.Transparent
+                                )
+                                .clickable { filterDays = days }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = LiquidType.CardTitle,
+                                color = if (isActive) palette.brand else scheme.onSurfaceVariant,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
             }
@@ -79,38 +122,82 @@ fun RecycleBinScreen(
                            else recycledBills.filter { System.currentTimeMillis() - it.recycleTime <= 7 * 86_400_000L }
 
             if (filtered.isEmpty()) {
+                // 空态：38dp 品牌色圆形图标容器 + Body 文案，与设置页图标容器同一套模板。
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("回收站为空", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        SettingsLeadingIcon(Icons.Default.DeleteOutline)
+                        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                        Text("回收站为空", style = LiquidType.Body, color = scheme.onSurfaceVariant)
+                    }
                 }
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = LiquidSpace.PagePadding,
+                        end = LiquidSpace.PagePadding,
+                        top = 12.dp,
+                        bottom = LiquidSpace.PagePadding
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
+                ) {
                     items(filtered, key = { it.originalId }) { recycled ->
-                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        // 条目模板：LiquidCard(Glass, Sm) + 38dp 品牌色图标容器 + ListTitle / Caption + 恢复胶囊。
+                        // 恢复逻辑与调用顺序完全沿用原实现。
+                        LiquidCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            material = LiquidMaterial.Glass,
+                            size = LiquidSize.Sm,
+                            isDark = isDark
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SettingsLeadingIcon(Icons.Default.DeleteOutline)
+                                Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(recycled.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Text("被回收于 ${FormatDate(recycled.recycleTime)}", style = MaterialTheme.typography.labelSmall,
-                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = recycled.name,
+                                        style = LiquidType.ListTitle,
+                                        color = scheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "被回收于 ${FormatDate(recycled.recycleTime)}",
+                                        style = LiquidType.Caption.tabularNumbers(),
+                                        color = scheme.onSurfaceVariant
+                                    )
                                 }
-                                Button(onClick = {
-                                    scope.launch {
-                                        try {
-                                            cycleBillDao.deleteRecycledCycleBill(recycled.originalId)
-                                            val restored = CycleBill(
-                                                id = recycled.originalId, name = recycled.name, type = recycled.type,
-                                                amount = recycled.amount, category = recycled.category, cycleType = recycled.cycleType,
-                                                startDate = recycled.startDate, enabled = recycled.enabled,
-                                                reminderEnabled = recycled.reminderEnabled, advanceMinutes = recycled.advanceMinutes,
-                                                generationMode = recycled.generationMode, note = recycled.note, colorHex = recycled.colorHex
-                                            )
-                                            cycleBillDao.insertCycleBill(restored)
-                                        } catch (e: Exception) {}
-                                    }
-                                }, shape = RoundedCornerShape(8.dp),
-                                       contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                                    Text("恢复")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                        .background(palette.brand.copy(alpha = 0.14f))
+                                        .clickable {
+                                            scope.launch {
+                                                try {
+                                                    cycleBillDao.deleteRecycledCycleBill(recycled.originalId)
+                                                    val restored = CycleBill(
+                                                        id = recycled.originalId, name = recycled.name, type = recycled.type,
+                                                        amount = recycled.amount, category = recycled.category, cycleType = recycled.cycleType,
+                                                        startDate = recycled.startDate, enabled = recycled.enabled,
+                                                        reminderEnabled = recycled.reminderEnabled, advanceMinutes = recycled.advanceMinutes,
+                                                        generationMode = recycled.generationMode, note = recycled.note, colorHex = recycled.colorHex
+                                                    )
+                                                    cycleBillDao.insertCycleBill(restored)
+                                                } catch (e: Exception) {}
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "恢复",
+                                        style = LiquidType.Chip,
+                                        color = palette.brand
+                                    )
                                 }
                             }
                         }

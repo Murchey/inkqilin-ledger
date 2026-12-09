@@ -11,6 +11,7 @@
 | S1a | home-overview | `HomeOverviewCards.kt` 两张总览卡 | 通过 | ①骨架屏改用 `LiquidCard(Hero/Lg)`，与真实卡同材质同圆角；②删除失效 import `FontWeight` / `sp` |
 | S1b | home-trend | `HomeScreen.kt` 的 `item(key="trend")` | 通过 | 今日柱渐变由纵向改对角（对齐效果图 `brandGrad`） |
 | S1b | dock-fab | `MainScreen.kt` 三函数 | 通过（真机亮暗两态） | 无 |
+| S3 | s3-txlist / s3-search / s3-recycle | 账单行与异常提醒、搜索页、回收站 | 通过（真机亮色；`verify/s3-search.png`） | ①`LiquidCard` 新增可选 `interactionSource`，修复账单行 `pressScale` 按压动画失效；②`SearchScreen` 因 Kotlin 编译器 ICE 把 `when` 提取为局部变量（等价重构，已复核逻辑） |
 | S2c | s2-settings / s2-assets / s2-renqing | 设置页 4 文件；资产页 2 文件；人情主页 1 文件 | 通过（真机暗色；亮色因 App 内设为深色模式未能验证） | ①修 `SettingsDrawer` 多子元素叠放 bug（`AnimatedVisibility` 内容槽类 Box 布局，模式卡与单选卡重叠）→ 内层包 `Column`；②人情页按我的指示跳过「新增月度柱状卡」，避免把视觉改造扩成新增功能 |
 | S2a | s2-stats | `StatisticsScreen.kt`、`StatisticsBodyItems.kt` 分段控件与卡片容器 | 通过（真机亮暗两态） | ①`LiquidCard` 新增可选 `contentPadding`，给四处分段控件传 4.dp，把外框高度从 68–72dp 压到约 44dp（贴近效果图 38dp）；②趋势/占比切换、币种下拉两处仍是旧实心蓝块，我另改为玻璃外框 + 品牌胶囊 |
 | S2b | fab-sheet | `MainScreen.kt` FAB 快捷菜单弹窗 | 通过（真机暗色） | 无 |
@@ -24,7 +25,9 @@
 
 1. **分类选择按钮必须是方形整块**（用户明确要求）：占满三等分宽度、上下 12dp 内边距、`LiquidRadius.Sm`(20dp) 圆角。**不要用圆形**——圆形会显著缩小点击区域、增加误触。配色仍走 token：选中 = 品牌色 16% 底 + 1.5dp 品牌描边，未选中 = onSurface 6% 底。
 
-1. **暗色卡片**：平坦烟灰面，scrim 72% + 白 7%，均匀 1px 白 7% 描边；**无**顶部高光、**无**方向光、**无**模糊、**无**颗粒。
+1.5 **`LiquidCard` 的点击与按压**：组件内部默认自建 `MutableInteractionSource`，需要外部按压动画（`pressScale`）时必须显式传 `interactionSource` 参数，否则动画收不到事件。
+
+2. **暗色卡片**：平坦烟灰面，scrim 72% + 白 7%，均匀 1px 白 7% 描边；**无**顶部高光、**无**方向光、**无**模糊、**无**颗粒。
 2. **亮色卡片**：奶白 84%（Hero 90.5%），顶部 52% 高度内白色高光 0→0.42→1 淡出，方向描边。
 3. **主卡不铺彩色**：用户自定义卡片色只落在币种名旁的小圆点，不再整卡着色。
 4. **趋势柱空态**：无数据时每根柱为最小 2dp，显示为短横线，属预期行为（原有逻辑），不是缺陷。

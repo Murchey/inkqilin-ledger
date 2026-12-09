@@ -3,6 +3,7 @@ package com.inkqilin.ledger.ui.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -77,6 +78,8 @@ fun LiquidCard(
     material: LiquidMaterial = LiquidMaterial.Glass,
     size: LiquidSize = LiquidSize.Md,
     onClick: (() -> Unit)? = null,
+    /** 可选交互源：外部需要按压动画（pressScale 等）时传入，默认由组件内部创建。 */
+    interactionSource: MutableInteractionSource? = null,
     isDark: Boolean = isSystemInDarkTheme(),
     /** 覆写内边距；null 时按 [size] 取值。仅供分段控件等需要贴边外框的场景使用。 */
     contentPadding: Dp? = null,
@@ -156,7 +159,15 @@ fun LiquidCard(
                     Modifier.border(LiquidCardBorderWidth, lightBorderBrush, shape)
                 }
             )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    if (interactionSource != null) {
+                        Modifier.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                    } else {
+                        Modifier.clickable(onClick = onClick)
+                    }
+                } else Modifier
+            )
             .padding(innerPadding),
         content = content
     )
