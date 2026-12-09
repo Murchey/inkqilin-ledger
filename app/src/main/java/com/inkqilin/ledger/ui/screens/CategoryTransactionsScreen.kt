@@ -6,13 +6,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,7 +20,13 @@ import com.inkqilin.ledger.data.Transaction
 import java.util.Locale
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.theme.InkQilinLedgerTheme
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 
 @Composable
 fun CategoryTransactionsScreen(
@@ -38,21 +44,35 @@ fun CategoryTransactionsScreen(
         it.type == transactionType && (startDate == 0L || it.date in startDate..endDate)
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    // Liquid Ink 视觉层：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只做内容层玻璃化。
+    // 账单行本身由 TransactionItem（LiquidCard）渲染，这里只统一页面边距 / 页头 / 列表间距 / 空态。
+    val scheme = MaterialTheme.colorScheme
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.PagePadding)
+    ) {
         Text(
             text = "$categoryName 的所有账单",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(bottom = 16.dp)
+            style = LiquidType.BarTitle,
+            color = scheme.onSurface,
+            modifier = Modifier.padding(bottom = LiquidSpace.CardGap)
         )
 
         if (!dataLoaded) {
             TransactionListSkeleton(itemCount = 6)
         } else if (filteredTransactions.isEmpty()) {
+            // 空态：38dp 品牌色圆形图标容器 + Body 文案，与回收站 / 设置页同一套模板
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("暂无账单记录")
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SettingsLeadingIcon(Icons.AutoMirrored.Filled.ReceiptLong)
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                    Text("暂无账单记录", style = LiquidType.Body, color = scheme.onSurfaceVariant)
+                }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)) {
                 items(filteredTransactions, key = { it.id }, contentType = { "transaction" }) { transaction ->
                     TransactionItem(
                         transaction = transaction,
@@ -75,18 +95,45 @@ private fun CategoryTransactionsScreenPreview() {
                 Transaction(1, 35.50, "餐饮", "午餐", now, TransactionType.EXPENSE, "CNY"),
                 Transaction(2, 128.00, "餐饮", "聚餐", now - 86400000, TransactionType.EXPENSE, "CNY")
             )
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                Text("餐饮 的所有账单", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 16.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.PagePadding)
+            ) {
+                Text(
+                    text = "餐饮 的所有账单",
+                    style = LiquidType.BarTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = LiquidSpace.CardGap)
+                )
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)) {
                     items(transactions) { tx ->
-                        val accent = Color(0xFFF44336)
+                        // 预览用的支出色，走 colorScheme，不写死 hex
+                        val accent = MaterialTheme.colorScheme.error
                         val emoji = "🍜"
-                        Card(modifier = Modifier.fillMaxWidth(), shape = com.inkqilin.ledger.ui.theme.Corners.Md, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(0.dp)) {
-                            Row(modifier = Modifier.padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 20.sp) }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) { Text(tx.category, fontWeight = FontWeight.Medium, fontSize = 15.sp); if (tx.note.isNotBlank()) Text(tx.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                Text("-¥${String.format(Locale.getDefault(), "%.2f", tx.amount)}", color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        LiquidCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            material = LiquidMaterial.Glass,
+                            size = LiquidSize.Sm
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(emoji, fontSize = 20.sp) }
+                                Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tx.category, style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface)
+                                    if (tx.note.isNotBlank()) Text(tx.note, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    text = "-¥${String.format(Locale.getDefault(), "%.2f", tx.amount)}",
+                                    style = LiquidType.CardTitle.tabularNumbers(),
+                                    color = accent
+                                )
                             }
                         }
                     }

@@ -29,12 +29,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -76,96 +80,190 @@ fun CurrencyManagementScreen(
         )
     }
 
+    // Liquid Ink 视觉：页面底由外层 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不再铺底。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(
+            start = LiquidSpace.PagePadding,
+            end = LiquidSpace.PagePadding,
+            top = 12.dp,
+            bottom = LiquidSpace.PagePadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
         item {
-            Row(
+            // 页头说明卡：标题 / 说明 / 添加入口收进一张 Glass 卡，与下方列表卡同宽同材质。
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark
             ) {
-                Text(
-                    text = "币种卡片管理",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                FilledTonalButton(
-                    onClick = { showAddDialog = true },
-                    elevation = appButtonElevation()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("添加币种")
+                    Text(
+                        text = "币种卡片管理",
+                        style = LiquidType.CardTitle,
+                        color = scheme.onSurface
+                    )
+                    // 添加入口：方形品牌底 + 品牌色图标/文字，替代原 FilledTonalButton 的浮起阴影
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                            .background(palette.brand.copy(alpha = 0.14f))
+                            .clickable { showAddDialog = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = palette.brand
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "添加币种",
+                            style = LiquidType.Chip,
+                            color = palette.brand
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "管理您在首页展示的币种金额卡片，每张卡片代表一种货币的资产。点击心形图标可切换默认币种。",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
+                )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "管理您在首页展示的币种金额卡片，每张卡片代表一种货币的资产。点击心形图标可切换默认币种。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         items(allAssets, key = { it.id }) { asset ->
-            val isDark = MaterialTheme.colorScheme.background.let { it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f } < 0.5f
-            val resolvedColor = resolveCardColor(asset, isDark)
+            val itemIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val itemPalette = LiquidColors.of(itemIsDark)
+            val itemScheme = MaterialTheme.colorScheme
+            val resolvedColor = resolveCardColor(asset, itemIsDark)
             val animatedCardColor by animateColorAsState(
                 targetValue = resolvedColor,
                 animationSpec = MotionSprings.interactive(), // iOS-like bouncy card color
                 label = "cardColor_${asset.id}"
             )
             val assetInteractionSource = remember { MutableInteractionSource() }
-            Card(
+            val tileShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+            // 同一个 interactionSource 同时交给 pressScale 与 LiquidCard，按压动画才收得到事件
+            LiquidCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pressScale(assetInteractionSource), // iOS-style interactive feedback
-                shape = com.inkqilin.ledger.ui.theme.Corners.Md,
-                colors = CardDefaults.cardColors(containerColor = animatedCardColor),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                onClick = {},
                 interactionSource = assetInteractionSource,
-                onClick = {}
+                isDark = itemIsDark
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    // 币种色块：用户选的卡片色只落在这一块方形色块上，卡片自身回到 Glass。
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(tileShape)
+                            .background(animatedCardColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = asset.symbol,
+                            style = LiquidType.CardTitle,
+                            color = Color.White
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${asset.symbol} ${asset.name}",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
+                            style = LiquidType.ListTitle,
+                            color = itemScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = asset.code + if (asset.isDefault) " · 默认" else "",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 13.sp
+                            style = LiquidType.Caption,
+                            color = itemScheme.onSurfaceVariant
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!asset.isDefault) {
-                            TextButton(onClick = {
-                                val currentDefault = allAssets.firstOrNull { it.isDefault }
-                                if (currentDefault != null) {
-                                    viewModel.updateCurrencyAsset(currentDefault.copy(isDefault = false))
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!asset.isDefault) {
+                        // 设为默认：品牌色方形胶囊，回调与原实现完全一致
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(itemPalette.brand.copy(alpha = 0.12f))
+                                .clickable {
+                                    val currentDefault = allAssets.firstOrNull { it.isDefault }
+                                    if (currentDefault != null) {
+                                        viewModel.updateCurrencyAsset(currentDefault.copy(isDefault = false))
+                                    }
+                                    viewModel.updateCurrencyAsset(asset.copy(isDefault = true))
                                 }
-                                viewModel.updateCurrencyAsset(asset.copy(isDefault = true))
-                            }) {
-                                Text("设为默认", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                            }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "设为默认",
+                                style = LiquidType.Chip,
+                                color = itemPalette.brand
+                            )
                         }
-                        IconButton(onClick = { editingAsset = asset }) {
-                            Icon(Icons.Default.Edit, contentDescription = "编辑", tint = Color.White)
-                        }
-                        if (!asset.isDefault) {
-                            IconButton(onClick = { viewModel.deleteCurrencyAsset(asset) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "删除", tint = Color.White)
-                            }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    // 编辑：38dp 方形图标容器，品牌 14% 底 + 品牌色图标 18dp
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(tileShape)
+                            .background(itemPalette.brand.copy(alpha = 0.14f))
+                            .clickable { editingAsset = asset },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "编辑",
+                            modifier = Modifier.size(18.dp),
+                            tint = itemPalette.brand
+                        )
+                    }
+                    if (!asset.isDefault) {
+                        // 删除：危险操作保持 error 语义色，不改成品牌色
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(tileShape)
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                                .clickable { viewModel.deleteCurrencyAsset(asset) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "删除",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
@@ -174,14 +272,32 @@ fun CurrencyManagementScreen(
 
         if (allAssets.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
-                    contentAlignment = Alignment.Center
+                // 空态：38dp 品牌色图标容器 + 两行文案，与设置页同一套模板
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("暂无币种卡片", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("点击上方按钮添加", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        SettingsLeadingIcon(Icons.Default.CurrencyExchange)
+                        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                        Text(
+                            text = "暂无币种卡片",
+                            style = LiquidType.CardTitle,
+                            color = scheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "点击上方按钮添加",
+                            style = LiquidType.Caption,
+                            color = scheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -203,7 +319,11 @@ internal fun CurrencyEditDialog(
     var cardColorLight by remember { mutableStateOf(asset?.cardColorLight ?: asset?.cardColor ?: "#5B87FF") }
     var colorInput by remember { mutableStateOf(asset?.cardColor ?: "#1E6FFF") }
     val isEdit = asset != null
-    val isDark = MaterialTheme.colorScheme.background.let { it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f } < 0.5f
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    // Liquid 视觉：色块与输入框统一 Xs 方角，颜色走 palette
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val xsShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
 
     AppleAlertDialog(
         onDismissRequest = onDismiss,
@@ -216,26 +336,51 @@ internal fun CurrencyEditDialog(
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it.uppercase() },
-                    label = { Text("币种代码（如 CNY）") },
+                    label = { Text("币种代码（如 CNY）", style = LiquidType.Caption) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !isEdit
+                    enabled = !isEdit,
+                    shape = xsShape,
+                    textStyle = LiquidType.Body,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.brand,
+                        cursorColor = palette.brand,
+                        focusedLabelColor = palette.brand
+                    )
                 )
                 OutlinedTextField(
                     value = symbol,
                     onValueChange = { symbol = it },
-                    label = { Text("符号（如 ¥）") },
+                    label = { Text("符号（如 ¥）", style = LiquidType.Caption) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = xsShape,
+                    textStyle = LiquidType.Body,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.brand,
+                        cursorColor = palette.brand,
+                        focusedLabelColor = palette.brand
+                    )
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("名称（如 人民币）") },
+                    label = { Text("名称（如 人民币）", style = LiquidType.Caption) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = xsShape,
+                    textStyle = LiquidType.Body,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.brand,
+                        cursorColor = palette.brand,
+                        focusedLabelColor = palette.brand
+                    )
                 )
-                Text("卡片颜色", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    text = "卡片颜色",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
+                )
                 var showCurrencyColorPicker by remember { mutableStateOf(false) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(CardColorPresets.take(CardColorPresets.size - 1)) { preset ->
@@ -246,11 +391,21 @@ internal fun CurrencyEditDialog(
                             MaterialTheme.colorScheme.primary
                         }
                         val isSelected = cardColor == preset.dark
+                        // 色点按用户要求保持方形（LiquidRadius.Xs），不用圆形
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
+                                .clip(xsShape)
                                 .background(c)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(
+                                            width = 2.dp,
+                                            color = scheme.onSurface.copy(alpha = 0.75f),
+                                            shape = xsShape
+                                        )
+                                    } else Modifier
+                                )
                                 .clickable {
                                     cardColor = preset.dark
                                     cardColorLight = preset.light
@@ -264,10 +419,11 @@ internal fun CurrencyEditDialog(
                         }
                     }
                     item {
+                        // 自定义颜色：同样是方形色块，保留原有扫色渐变
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
+                                .clip(xsShape)
                                 .background(
                                     Brush.sweepGradient(
                                         listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
@@ -311,7 +467,7 @@ internal fun CurrencyEditDialog(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
+                            .clip(xsShape)
                             .background(previewColor)
                     )
                     OutlinedTextField(
@@ -322,10 +478,17 @@ internal fun CurrencyEditDialog(
                                 cardColor = newVal
                             }
                         },
-                        label = { Text("自定义颜色代码") },
-                        placeholder = { Text("#RRGGBB") },
+                        label = { Text("自定义颜色代码", style = LiquidType.Caption) },
+                        placeholder = { Text("#RRGGBB", style = LiquidType.Caption) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = xsShape,
+                        textStyle = LiquidType.Body,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.brand,
+                            cursorColor = palette.brand,
+                            focusedLabelColor = palette.brand
+                        )
                     )
                 }
             }

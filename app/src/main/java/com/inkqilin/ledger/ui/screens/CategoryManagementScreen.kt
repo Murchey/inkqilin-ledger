@@ -3,12 +3,12 @@
 package com.inkqilin.ledger.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -21,7 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,6 +30,13 @@ import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.RenQingViewModel
 import com.inkqilin.ledger.ui.TransactionViewModel
 import com.inkqilin.ledger.ui.theme.InkQilinLedgerTheme
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
@@ -78,9 +86,17 @@ fun CategoryManagementScreen(
         )
     }
 
+    // Liquid Ink 视觉层：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只做内容层玻璃化。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，不参与任何业务数据。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.PagePadding),
+        verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
         item {
             Row(
@@ -88,11 +104,19 @@ fun CategoryManagementScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("支出类别", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { showAddDialog = true }) {
+                Text(
+                    text = "支出类别",
+                    style = LiquidType.BarTitle,
+                    color = scheme.onSurface
+                )
+                // 与设置页一致：文字按钮只换配色/字阶，点击回调保持原样
+                TextButton(
+                    onClick = { showAddDialog = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.brand)
+                ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("添加")
+                    Text("添加", style = LiquidType.CardTitle)
                 }
             }
         }
@@ -103,9 +127,13 @@ fun CategoryManagementScreen(
                 onDelete = { viewModel.deleteCategory(it) }
             )
         }
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(LiquidSpace.CardGap)) }
         item {
-            Text("收入类别", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "收入类别",
+                style = LiquidType.BarTitle,
+                color = scheme.onSurface
+            )
         }
         items(incomeCategories) { category ->
             CategoryItem(
@@ -114,18 +142,25 @@ fun CategoryManagementScreen(
                 onDelete = { viewModel.deleteCategory(it) }
             )
         }
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(LiquidSpace.CardGap)) }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("人情标签", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { showAddTagDialog = true }) {
+                Text(
+                    text = "人情标签",
+                    style = LiquidType.BarTitle,
+                    color = scheme.onSurface
+                )
+                TextButton(
+                    onClick = { showAddTagDialog = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.brand)
+                ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("添加")
+                    Text("添加", style = LiquidType.CardTitle)
                 }
             }
         }
@@ -146,11 +181,10 @@ private fun CategoryItem(
     onDelete: (Category) -> Unit
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
-    val categoryColor = try {
-        Color(android.graphics.Color.parseColor(category.color))
-    } catch (_: Exception) {
-        MaterialTheme.colorScheme.primary
-    }
+    // Liquid Ink 视觉层：只决定绘制，删除弹窗与回调保持原样
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
 
     if (showDeleteDialog) {
         AppleAlertDialog(
@@ -165,41 +199,56 @@ private fun CategoryItem(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    Card(
+    // 圆角 / 内边距 / 描边 / 高光交给 LiquidCard；
+    // pressScale 与 LiquidCard 必须共用同一个 interactionSource，按压动画才收得到事件。
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .pressScale(interactionSource) // iOS-style interactive feedback
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {}
-            ),
-        elevation = CardDefaults.cardElevation(0.dp)
+            .pressScale(interactionSource),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        onClick = {},
+        interactionSource = interactionSource,
+        isDark = isDark
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 38dp 圆形容器 + 品牌色 14% 底（与设置页 SettingsLeadingIcon 同一规格）
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(categoryColor.copy(alpha = 0.15f)),
+                    .size(38.dp)
+                    .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
+                // emoji 字形尺寸（非文本字阶），保持图标视觉大小
                 Text(category.icon, fontSize = 20.sp)
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
             Text(
                 text = category.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = LiquidType.ListTitle,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { onEdit(category) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Edit, contentDescription = "编辑", modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = "编辑",
+                    modifier = Modifier.size(18.dp),
+                    tint = scheme.onSurfaceVariant
+                )
             }
             IconButton(onClick = { showDeleteDialog = true }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "删除", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "删除",
+                    modifier = Modifier.size(18.dp),
+                    tint = scheme.error
+                )
             }
         }
     }
@@ -212,11 +261,10 @@ private fun RenQingTagItem(
     onDelete: (RenQingTag) -> Unit
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
-    val tagColor = try {
-        Color(android.graphics.Color.parseColor(tag.color))
-    } catch (_: Exception) {
-        MaterialTheme.colorScheme.primary
-    }
+    // Liquid Ink 视觉层：只决定绘制，删除弹窗与回调保持原样
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
 
     if (showDeleteDialog) {
         AppleAlertDialog(
@@ -231,46 +279,59 @@ private fun RenQingTagItem(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    Card(
+    // 与 CategoryItem 同一套：LiquidCard(Glass, Sm) + 共用 interactionSource 的按压缩放
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .pressScale(interactionSource) // iOS-style interactive feedback
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {}
-            ),
-        elevation = CardDefaults.cardElevation(0.dp)
+            .pressScale(interactionSource),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        onClick = {},
+        interactionSource = interactionSource,
+        isDark = isDark
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 38dp 圆形容器 + 品牌色 14% 底 + 品牌色 tint（设置页图标容器规格）
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(tagColor.copy(alpha = 0.15f)),
+                    .size(38.dp)
+                    .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     RenQingIcons.iconForTagIconValue(tag.icon),
                     contentDescription = null,
-                    tint = tagColor,
-                    modifier = Modifier.size(22.dp)
+                    tint = palette.brand,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
             Text(
                 text = tag.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = LiquidType.ListTitle,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { onEdit(tag) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Edit, contentDescription = "编辑", modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = "编辑",
+                    modifier = Modifier.size(18.dp),
+                    tint = scheme.onSurfaceVariant
+                )
             }
             IconButton(onClick = { showDeleteDialog = true }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "删除", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "删除",
+                    modifier = Modifier.size(18.dp),
+                    tint = scheme.error
+                )
             }
         }
     }
@@ -303,6 +364,19 @@ fun CategoryEditDialog(
     )
     val colorOptions = listOf("#715CFF", "#E91E63", "#F44336", "#FF9800", "#FFC107", "#4CAF50", "#00BCD4", "#2196F3", "#9C27B0", "#607D8B", "#795548", "#FF5722")
 
+    // Liquid Ink 视觉层：选择类按钮一律方形（LiquidRadius.Xs），选中态走品牌色；
+    // 只改外观，selected / onClick 与确认逻辑完全不动。
+    val dialogIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dialogPalette = LiquidColors.of(dialogIsDark)
+    val dialogScheme = MaterialTheme.colorScheme
+    val choiceShape = RoundedCornerShape(LiquidRadius.Xs)
+    val choiceColors = FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        labelColor = dialogScheme.onSurfaceVariant,
+        selectedContainerColor = dialogPalette.brand.copy(alpha = 0.14f),
+        selectedLabelColor = dialogPalette.brand
+    )
+
     AppleAlertDialog(
         onDismissRequest = onDismiss,
         title = if (isEdit) "编辑类别" else "添加类别",
@@ -313,29 +387,59 @@ fun CategoryEditDialog(
                     onValueChange = { name = it },
                     label = { Text("类别名称") },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    // 玻璃弹窗内输入框透明，聚焦态走品牌色
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = dialogPalette.brand,
+                        unfocusedBorderColor = dialogScheme.outlineVariant,
+                        cursorColor = dialogPalette.brand
+                    )
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("类型", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "类型",
+                    style = LiquidType.Caption,
+                    color = dialogScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TransactionType.entries.forEach { t ->
                         FilterChip(
                             selected = type == t,
                             onClick = { type = t },
-                            label = { Text(if (t == TransactionType.EXPENSE) "支出" else "收入") }
+                            label = {
+                                Text(
+                                    text = if (t == TransactionType.EXPENSE) "支出" else "收入",
+                                    style = LiquidType.Chip
+                                )
+                            },
+                            shape = choiceShape,
+                            colors = choiceColors
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("图标", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "图标",
+                    style = LiquidType.Caption,
+                    color = dialogScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = icon,
                     onValueChange = { icon = it },
                     label = { Text("自定义emoji") },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = dialogPalette.brand,
+                        unfocusedBorderColor = dialogScheme.outlineVariant,
+                        cursorColor = dialogPalette.brand
+                    )
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -343,12 +447,18 @@ fun CategoryEditDialog(
                         FilterChip(
                             selected = icon == emoji,
                             onClick = { icon = emoji },
-                            label = { Text(emoji, fontSize = 20.sp) }
+                            label = { Text(emoji, fontSize = 20.sp) },
+                            shape = choiceShape,
+                            colors = choiceColors
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("颜色", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "颜色",
+                    style = LiquidType.Caption,
+                    color = dialogScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(colorOptions) { c ->
@@ -357,8 +467,16 @@ fun CategoryEditDialog(
                             selected = color == c,
                             onClick = { color = c },
                             label = {
-                                Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(cColor))
-                            }
+                                // 色块与选择按钮同一套方形圆角（LiquidRadius.Xs）
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                        .background(cColor)
+                                )
+                            },
+                            shape = choiceShape,
+                            colors = choiceColors
                         )
                     }
                 }
@@ -397,11 +515,28 @@ private fun CategoryManagementPreview() {
             )
             val expenseCats = cats.filter { it.type == TransactionType.EXPENSE }
             val incomeCats = cats.filter { it.type == TransactionType.INCOME }
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("支出类别", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.PagePadding),
+                verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
+            ) {
+                item {
+                    Text(
+                        text = "支出类别",
+                        style = LiquidType.BarTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 items(expenseCats) { category -> CategoryPreviewItem(category) }
-                item { Spacer(modifier = Modifier.height(12.dp)) }
-                item { Text("收入类别", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                item { Spacer(modifier = Modifier.height(LiquidSpace.CardGap)) }
+                item {
+                    Text(
+                        text = "收入类别",
+                        style = LiquidType.BarTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 items(incomeCats) { category -> CategoryPreviewItem(category) }
             }
         }
@@ -410,12 +545,30 @@ private fun CategoryManagementPreview() {
 
 @Composable
 private fun CategoryPreviewItem(category: Category) {
-    val categoryColor = try { Color(android.graphics.Color.parseColor(category.color)) } catch (_: Exception) { MaterialTheme.colorScheme.primary }
-    Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(0.dp)) {
-        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(categoryColor.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { Text(category.icon, fontSize = 20.sp) }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(text = category.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    val previewIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val previewPalette = LiquidColors.of(previewIsDark)
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = previewIsDark
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(color = previewPalette.brand.copy(alpha = 0.14f), shape = CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(category.icon, fontSize = 20.sp)
+            }
+            Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+            Text(
+                text = category.name,
+                style = LiquidType.ListTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -433,6 +586,18 @@ private fun RenQingTagEditDialog(
     var color by remember { mutableStateOf(tag?.color ?: "#715CFF") }
     val colorOptions = listOf("#715CFF", "#E91E63", "#F44336", "#FF9800", "#FFC107", "#4CAF50", "#00BCD4", "#2196F3", "#9C27B0", "#607D8B", "#795548", "#FF5722")
 
+    // 与 CategoryEditDialog 同一套：选择类按钮方形（LiquidRadius.Xs）、选中态品牌色
+    val dialogIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dialogPalette = LiquidColors.of(dialogIsDark)
+    val dialogScheme = MaterialTheme.colorScheme
+    val choiceShape = RoundedCornerShape(LiquidRadius.Xs)
+    val choiceColors = FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        labelColor = dialogScheme.onSurfaceVariant,
+        selectedContainerColor = dialogPalette.brand.copy(alpha = 0.14f),
+        selectedLabelColor = dialogPalette.brand
+    )
+
     AppleAlertDialog(
         onDismissRequest = onDismiss,
         title = if (isEdit) "编辑标签" else "添加标签",
@@ -443,10 +608,22 @@ private fun RenQingTagEditDialog(
                     onValueChange = { name = it },
                     label = { Text("标签名称") },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    // 玻璃弹窗内输入框透明，聚焦态走品牌色
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = dialogPalette.brand,
+                        unfocusedBorderColor = dialogScheme.outlineVariant,
+                        cursorColor = dialogPalette.brand
+                    )
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("图标", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "图标",
+                    style = LiquidType.Caption,
+                    color = dialogScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 val currentIconKey = RenQingIcons.tagIconOptions
                     .firstOrNull { it.first == icon }?.first
@@ -458,12 +635,18 @@ private fun RenQingTagEditDialog(
                             onClick = { icon = key },
                             label = {
                                 Icon(vector, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
+                            },
+                            shape = choiceShape,
+                            colors = choiceColors
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("颜色", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "颜色",
+                    style = LiquidType.Caption,
+                    color = dialogScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(colorOptions) { c ->
@@ -472,8 +655,16 @@ private fun RenQingTagEditDialog(
                             selected = color == c,
                             onClick = { color = c },
                             label = {
-                                Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(cColor))
-                            }
+                                // 色块与选择按钮同一套方形圆角（LiquidRadius.Xs）
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                        .background(cColor)
+                                )
+                            },
+                            shape = choiceShape,
+                            colors = choiceColors
                         )
                     }
                 }

@@ -24,12 +24,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.*
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
 import com.inkqilin.ledger.util.NotificationHelper
 import com.inkqilin.ledger.ui.screens.AppleDatePickerDialog
 import java.text.SimpleDateFormat
@@ -62,6 +66,11 @@ fun CycleBillScreen(
     var globalEnabled by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
+    // Liquid Ink 视觉：页面底由外层 MainScreen 的全局 LiquidBackdrop 提供，本页不再重复铺底，
+    // 只把内容层（筛选胶囊 / 列表卡）玻璃化。颜色一律走 palette / colorScheme。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+
     // Set top bar title and actions
     DisposableEffect(Unit) {
         onUpdateTopBar?.invoke("周期账单", onBack)
@@ -78,7 +87,9 @@ fun CycleBillScreen(
             FloatingActionButton(
                 onClick = onNavigateAddBill,
                 modifier = Modifier.size(56.dp),
-                containerColor = MaterialTheme.colorScheme.primary
+                shape = RoundedCornerShape(LiquidRadius.Lg),
+                containerColor = palette.brand,
+                contentColor = Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = "添加", modifier = Modifier.size(24.dp))
             }
@@ -91,8 +102,8 @@ fun CycleBillScreen(
         ) {
             // Tab bar
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
             ) {
                 CycleFilter.values().forEach { filter ->
                     BouncyTabItem(
