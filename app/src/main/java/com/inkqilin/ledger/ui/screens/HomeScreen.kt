@@ -48,6 +48,10 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.Brush
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -255,11 +259,8 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    if (bgFile != null && bgFile.exists()) Color.Transparent
-                    else MaterialTheme.colorScheme.background
-                ),
+                // 不再铺不透明底：无自定义背景图时透出 MainScreen 的全局 LiquidBackdrop；有背景图时由上方 AsyncImage 提供底
+                .fillMaxSize(),
             contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)
         ) {
             item(key = "overview") {
@@ -289,26 +290,65 @@ fun HomeScreen(
                 }
             }
 
+            // Bento 第二行：左「本月预算」半宽卡 + 右「近 7 日」半宽趋势卡
             item(key = "trend") {
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (isDataLoading) {
-                    TrendChartSkeleton()
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val palette = LiquidColors.of(isDark)
+                val totalWeekExpense = homeData.recentDays.sumOf { it.second }
+                val lastBarIndex = homeData.recentDays.lastIndex
+                // 非今日柱：暗色一层极淡白、亮色品牌色 16%，纯色直接给 background(color)。
+                val idleBarColor = if (isDark) {
+                    Color.White.copy(alpha = 0.13f)
                 } else {
-                    val trendShape = com.inkqilin.ledger.ui.theme.Corners.Lg
-                    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    val totalWeekExpense = homeData.recentDays.sumOf { it.second }
-                    Card(
+                    palette.brand.copy(alpha = 0.16f)
+                }
+                // 今日柱：品牌 → 青玉对角渐变（与效果图 brandGrad 一致），按明暗缓存画刷，重组不重建。
+                val todayBarBrush = remember(isDark) {
+                    Brush.linearGradient(
+                        colors = listOf(palette.brand, palette.brandAlt),
+                        start = androidx.compose.ui.geometry.Offset.Zero,
+                        end = androidx.compose.ui.geometry.Offset.Infinite
+                    )
+                }
+
+                Row(
+                    // 高度取较高一张的固有高度，两张半宽卡等高（效果图里两张卡同为 122dp 高）。
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = LiquidSpace.PagePadding),
+                    horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // 左：预算卡。加载态也先按 0 值占位，保证两张半宽卡外形不跳变。
+                    BudgetHalfCard(
+                        periodExpense = if (isDataLoading) 0.0 else homeData.periodSummary.expense,
+                        monthlyBudget = monthlyBudget,
+                        symbol = defaultAsset?.symbol ?: "¥",
+                        isDark = isDark,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal)
-                            .frostedGlass(trendShape, isDark)
-                            .clickable { onNavigateToStatistics() },
-                        shape = trendShape,
-                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+
+                    // 右：近 7 日趋势卡（点击进统计）。加载态沿用未改造的 TrendChartSkeleton，
+                    // 用一个带 weight 的 Box 占住右半宽，避免它 fillMaxWidth 把左卡挤成 0 宽。
+                    if (isDataLoading) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            TrendChartSkeleton()
+                        }
+                    } else {
+                        LiquidCard(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            material = LiquidMaterial.Glass,
+                            size = LiquidSize.Md,
+                            onClick = { onNavigateToStatistics() },
+                            isDark = isDark
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -316,41 +356,61 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = "近7日",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = LiquidType.CardTitle,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "¥${String.format("%.0f", totalWeekExpense)}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = LiquidType.Caption.tabularNumbers(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.Bottom
                             ) {
-                                homeData.recentDays.forEach { (label, value) ->
+                                homeData.recentDays.forEachIndexed { index, day ->
+                                    val label = day.first
+                                    val value = day.second
+                                    val isToday = index == lastBarIndex
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        val barHeight = if (maxTrendValue > 0) (value / maxTrendValue * 48).toFloat().dp else 0.dp
+                                        val barHeight = if (maxTrendValue > 0) {
+                                            (value / maxTrendValue * 48).toFloat().dp
+                                        } else {
+                                            0.dp
+                                        }
+                                        val resolvedBarHeight = barHeight.coerceAtLeast(2.dp)
+                                        // 四角全圆角；柱身矮于 12dp 时圆角退化为 高/2，避免圆角撑变形。
+                                        val barShape = remember(resolvedBarHeight) {
+                                            RoundedCornerShape(minOf(6.dp, resolvedBarHeight / 2))
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .width(12.dp)
-                                                .height(barHeight.coerceAtLeast(2.dp))
-                                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+                                                .height(resolvedBarHeight)
+                                                .clip(barShape)
+                                                .then(
+                                                    if (isToday) {
+                                                        Modifier.background(todayBarBrush)
+                                                    } else {
+                                                        Modifier.background(idleBarColor)
+                                                    }
+                                                )
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = label,
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                            style = LiquidType.Micro,
+                                            color = if (isToday) {
+                                                palette.brand
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                             textAlign = TextAlign.Center
                                         )
                                     }
