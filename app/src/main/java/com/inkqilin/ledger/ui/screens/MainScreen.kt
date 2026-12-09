@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,11 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
@@ -39,6 +42,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.inkqilin.ledger.ui.RenQingViewModel
+import com.inkqilin.ledger.ui.component.LiquidBackdrop
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.TransactionViewModel
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
@@ -51,6 +58,7 @@ import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.util.NotificationHelper
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.Brush
 
 data class BottomNavItem(
     val route: String,
@@ -125,14 +133,19 @@ private fun FloatingNavigationContent(
                                 }
                                 val isDarkMode = bgLuminance < 0.5f
 
-                                // Apple Music colors: subtle in dark, clearly elevated in light
+                                // Liquid token：颜色统一从 LiquidColors 取（spec §1），不再写死
+                                val palette = LiquidColors.of(isDarkMode)
+                                // 未选中沿用既有取值；选中改为品牌色
                                 val unselectedColor = if (isDarkMode) Color.White.copy(alpha = 0.55f) else Color(0xFF8E8E93)
-                                val selectedColor = if (isDarkMode) Color.White else Color(0xFF1D1D1F)
+                                val selectedColor = palette.brand
 
-                                // Compact container
-                                // 外框与选中指示器共用胶囊圆角，避免「大方角 bar + 小圆角选中块」形状打架
-                                val fabSize = 44.dp
-                                val fabRadius = 22.dp
+                                // dock：64dp 高 + 32dp 圆角（LiquidRadius.Xl）；FAB：128x52 横向渐变药丸
+                                val fabWidth = 128.dp
+                                val fabHeight = 52.dp
+                                val fabShape = RoundedCornerShape(26.dp)
+                                val fabBrush = remember(palette.brand, palette.brandAlt) {
+                                    Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
+                                }
 
                                 val showFab = currentPageRoute == "home" || currentPageRoute == "album"
                                 val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -156,20 +169,16 @@ private fun FloatingNavigationContent(
                                         onTabSelected = onTabSelected,
                                     )
 
-                                    // ── Apple Music Style FAB ──
+                                    // ── Liquid FAB：横向渐变药丸（品牌 → 青玉），内含 + 与「记一笔」──
                                     if (showFab) {
                                         val fabInteractionSource = remember { MutableInteractionSource() }
                                         val fabScale = animatePressScale(fabInteractionSource)
-                                        val fabColor = remember(customPrimaryColorHex) {
-                                            val hex = customPrimaryColorHex ?: DEFAULT_PRIMARY_COLOR_HEX
-                                            try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { Color(0xFF007AFF) }
-                                        }
 
                                         Box(
                                             modifier = Modifier
-                                                .size(fabSize)
-                                                .clip(RoundedCornerShape(fabRadius))
-                                                .background(fabColor)
+                                                .size(fabWidth, fabHeight)
+                                                .clip(fabShape)
+                                                .background(fabBrush)
                                                 .clickable(
                                                     interactionSource = fabInteractionSource,
                                                     indication = null
@@ -182,12 +191,23 @@ private fun FloatingNavigationContent(
                                                 .pressScale(fabScale),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
-                                                Icons.Default.Add,
-                                                contentDescription = "记一笔",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Add,
+                                                    contentDescription = "记一笔",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    "记一笔",
+                                                    style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -206,7 +226,18 @@ private fun CapsuleTabBar(
     unselectedColor: Color,
     onTabSelected: (route: String, index: Int) -> Unit,
 ) {
-    val capsuleShape = RoundedCornerShape(percent = 50)
+    // dock 定稿形态（spec §3）：64dp 高，32dp 圆角
+    val capsuleShape = RoundedCornerShape(LiquidRadius.Xl)
+    val dockHeight = 64.dp
+    val palette = LiquidColors.of(isDarkMode)
+    val selectedIndicatorShape = RoundedCornerShape(LiquidRadius.Sm)
+    // 亮色：方向描边（#FFFFFF → #12141A@4%）与极淡上缘高光；暗色不画高光（spec §2 硬性要求）
+    val lightBorderBrush = remember(palette) {
+        Brush.verticalGradient(listOf(palette.cardBorderLightTop, palette.cardBorderLightBottom))
+    }
+    val lightSheenBrush = remember(palette) {
+        Brush.verticalGradient(listOf(palette.cardSheenTop, Color.Transparent))
+    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var indicatorCenterX by remember { mutableFloatStateOf(0f) }
     var indicatorWidth by remember { mutableStateOf(0.dp) }
@@ -224,18 +255,34 @@ private fun CapsuleTabBar(
 
     Box(
         modifier = modifier
-            .height(floatingNavHeight)
+            .height(dockHeight)
             .then(if (enableAnimations) Modifier.shadow(floatingNavShadowElevation, capsuleShape) else Modifier)
             .clip(capsuleShape),
     ) {
-        Box(Modifier.matchParentSize().background(floatingNavSurfaceColor(isDarkMode)))
-        Box(Modifier.matchParentSize().background(floatingNavHighlightColor()))
+        // 填充：暗色 scrim 70% / 亮色白 92%（palette.cardStrength）
+        Box(Modifier.matchParentSize().background(palette.cardStrength))
+        // 暗色：纯色平铺提亮 8.5%（非渐变）；亮色不铺这层，改用下面那条极淡上缘高光
+        if (isDarkMode) {
+            Box(Modifier.matchParentSize().background(palette.cardWhiteLiftStrong))
+        }
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .border(floatingNavRimWidth, floatingNavRimColor(isDarkMode), capsuleShape)
-                .padding(floatingNavRimWidth)
-                .border(floatingNavSpecularWidth, floatingNavSpecularBrush(isDarkMode), capsuleShape),
+                // 暗色：均匀 7% 白描边（不是方向渐变）；亮色：纵向渐变描边
+                .then(
+                    if (isDarkMode) Modifier.border(1.dp, palette.cardBorderDark, capsuleShape)
+                    else Modifier.border(1.dp, lightBorderBrush, capsuleShape)
+                )
+                // 亮色：一层很淡的上缘高光，仅覆盖上半部分；暗色不画任何高光
+                .then(
+                    if (isDarkMode) Modifier else Modifier.drawBehind {
+                        drawRect(
+                            brush = lightSheenBrush,
+                            topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                            size = androidx.compose.ui.geometry.Size(size.width, size.height / 2f)
+                        )
+                    }
+                ),
         )
         Box(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp)) {
             if (indicatorW > 0.dp) {
@@ -246,8 +293,9 @@ private fun CapsuleTabBar(
                         }
                         .fillMaxHeight()
                         .width(indicatorW)
-                        .clip(floatingNavSelectedShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = floatingNavSelectedOpacity)),
+                        .clip(selectedIndicatorShape)
+                        // 选中色：品牌色 16%（spec：不再用 onSurface 8%）
+                        .background(palette.brand.copy(alpha = 0.16f)),
                 )
             }
             Row(
@@ -281,16 +329,17 @@ private fun CapsuleTabBar(
                             )
                             .padding(vertical = 3.dp),
                     ) {
-                        Icon(item.icon, item.label, Modifier.size(21.dp), tint = iconColor)
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            item.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                            color = iconColor,
-                        )
+                        // 选中：图标 + 文字；未选中：只留图标（效果图定稿形态）
+                        Icon(item.icon, item.label, Modifier.size(20.dp), tint = iconColor)
+                        if (selected) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                item.label,
+                                style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold),
+                                color = iconColor,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -447,7 +496,7 @@ fun MainScreen(
             }
         }
         currentRoute == "search" -> "搜索"
-        currentRoute == "add_transaction" -> "记一笔"
+        currentRoute?.startsWith("add_transaction") == true -> "记一笔"
         currentRoute?.startsWith("edit_transaction") == true -> "编辑账单"
         currentRoute == "add_renqing_event" -> "添加事件"
         currentRoute == "category_management" -> "分类管理"
@@ -507,8 +556,8 @@ fun MainScreen(
                     )
                 } else ExitTransition.None
             ) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
                     title = {
                         AnimatedContent(
                             targetState = customTopBarTitle.value ?: topBarTitle,
@@ -522,7 +571,11 @@ fun MainScreen(
                             },
                             label = "topBarTitle"
                         ) { title ->
-                            Text(title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                title,
+                                style = LiquidType.BarTitle,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     },
                     navigationIcon = {
@@ -545,8 +598,32 @@ fun MainScreen(
                                 ExitTransition.None
                             }
                         ) {
+                            // 40dp 圆形底返回按钮（效果图 03/05 顶栏）
+                            val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                            val palette = LiquidColors.of(dark)
                             IconButton(onClick = { (customBackAction.value ?: { navController.popBackStack() })() }) {
-                                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (dark) Color.White.copy(alpha = 0.08f)
+                                            else Color.White.copy(alpha = 0.84f)
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (dark) palette.cardBorderDark else palette.cardBorderLightBottom,
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.ArrowBack,
+                                        contentDescription = "返回",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     },
@@ -589,6 +666,8 @@ fun MainScreen(
         // Keep the page measured at full height and overlay the floating bar on it.
         // The last list item remains visible through each page's own bottom inset.
         Box(modifier = Modifier.fillMaxSize()) {
+            // 页面底：Liquid Ink 渐变 + 四团色雾，铺满整屏（含透明顶栏背后）
+            LiquidBackdrop(isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
             MainNavGraph(
                 navController = navController,
                 viewModel = viewModel,
@@ -629,133 +708,157 @@ fun MainScreen(
 
     // FAB Bottom Sheet (shared across pages, triggered from bottom bar)
     if (showFabMenu) {
+        // Liquid Ink 视觉（spec §4 / §4.5）：sheet 本体透明，由一层 LiquidCard(Strong, Lg) 承载，
+        // 顶角 28dp 圆角取自 LiquidRadius.Lg；颜色一律走 palette / colorScheme，不写死色值。
+        val fabMenuIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val fabMenuPalette = LiquidColors.of(fabMenuIsDark)
+
+        // 条目视觉模板：LiquidCard(Glass, Sm) + 40dp 品牌色图标容器 + BarTitle/Caption + chevron。
+        // onClick 由各条目传入原有 action，本模板不含任何业务逻辑。
+        @Composable
+        fun FabMenuItem(
+            icon: ImageVector,
+            title: String,
+            subtitle: String,
+            onClick: () -> Unit
+        ) {
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                onClick = onClick,
+                isDark = fabMenuIsDark
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(fabMenuPalette.brand.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = fabMenuPalette.brand
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            title,
+                            style = LiquidType.BarTitle,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            subtitle,
+                            style = LiquidType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                    Icon(
+                        Icons.Default.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         ModalBottomSheet(
             onDismissRequest = { showFabMenu = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = com.inkqilin.ledger.ui.theme.Corners.SheetTop,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 10.dp)
-                        .size(36.dp, 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-                )
-            }
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(LiquidRadius.Lg),
+            dragHandle = null,
+            // 1.2.1 的形参是 windowInsets（WindowInsets），置零后由卡片自己按 navigationBars 留白
+            windowInsets = WindowInsets(0, 0, 0, 0)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
-                    .padding(bottom = 32.dp)
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Strong,
+                size = LiquidSize.Lg,
+                isDark = fabMenuIsDark
             ) {
-                if (ocrEnabled) {
-                    Surface(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 底部再叠加 navigationBars 内边距（卡片底色继续铺到屏幕底，不留缝）
+                        .navigationBarsPadding()
+                ) {
+                    // 拖拽条 36×4dp：4dp 高配全圆角，视觉上即 2dp 半径
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(36.dp, 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+                    )
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardPadding))
+
+                    if (ocrEnabled) {
+                        FabMenuItem(
+                            icon = Icons.Default.Search,
+                            title = "OCR 批量识别",
+                            subtitle = "拍照或选择图片自动识别账单",
+                            onClick = {
+                                showFabMenu = false
+                                navController.navigateSingle("ocr_batch_recognition")
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                    }
+
+                    FabMenuItem(
+                        icon = Icons.Default.Star,
+                        title = "资产管理",
+                        subtitle = "管理多币种资产和账户",
                         onClick = {
                             showFabMenu = false
-                            navController.navigateSingle("ocr_batch_recognition")
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text("OCR 批量识别", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                Text("拍照或选择图片自动识别账单", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            navController.navigateSingle("asset_management")
                         }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
+                    )
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
-                Surface(
-                    onClick = {
-                        showFabMenu = false
-                        navController.navigateSingle("asset_management")
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text("资产管理", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("管理多币种资产和账户", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FabMenuItem(
+                        icon = Icons.Default.DateRange,
+                        title = "周期账单",
+                        subtitle = "管理周期性账单和提醒",
+                        onClick = {
+                            showFabMenu = false
+                            navController.navigateSingle("cycle_bill_list")
                         }
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
+                    )
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
-                Surface(
-                    onClick = {
-                        showFabMenu = false
-                        navController.navigateSingle("cycle_bill_list")
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text("周期账单", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("管理周期性账单和提醒", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FabMenuItem(
+                        icon = Icons.Default.Star,
+                        title = "多功能计算",
+                        subtitle = "复利、个税、储蓄、分期计算器",
+                        onClick = {
+                            showFabMenu = false
+                            navController.navigateSingle("calculator_hub")
                         }
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
+                    )
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
-                Surface(
-                    onClick = {
-                        showFabMenu = false
-                        navController.navigateSingle("calculator_hub")
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text("多功能计算", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("复利、个税、储蓄、分期计算器", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FabMenuItem(
+                        icon = Icons.Default.Edit,
+                        title = "手动记一笔",
+                        subtitle = "手动输入单条账单",
+                        onClick = {
+                            showFabMenu = false
+                            navController.navigateSingle("add_transaction")
                         }
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Surface(
-                    onClick = {
-                        showFabMenu = false
-                        navController.navigateSingle("add_transaction")
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text("手动记一笔", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-                            Text("手动输入单条账单", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
-                        }
-                    }
+                    )
                 }
             }
         }
