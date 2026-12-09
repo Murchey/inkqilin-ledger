@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.ripple.rememberRipple
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,12 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -37,6 +36,9 @@ import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
@@ -59,6 +61,8 @@ internal fun SingleCurrencyOverviewCard(
 ) {
     val symbol = defaultAsset?.symbol ?: "¥"
     val balance = periodIncome - periodExpense
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
     val assetAccent = if (customColorHex != null) {
         try { Color(android.graphics.Color.parseColor(customColorHex)) } catch (_: Exception) {
             Color(android.graphics.Color.parseColor(com.inkqilin.ledger.util.DEFAULT_HOME_CARD_COLOR_HEX))
@@ -66,7 +70,7 @@ internal fun SingleCurrencyOverviewCard(
     } else {
         Color(android.graphics.Color.parseColor(com.inkqilin.ledger.util.DEFAULT_HOME_CARD_COLOR_HEX))
     }
-    val cardColor by animateColorAsState(
+    val accentColor by animateColorAsState(
         targetValue = assetAccent,
         animationSpec = if (enableAnimations) {
             tween(durationMillis = 180, easing = MotionCurves.FastOutSlowIn)
@@ -74,128 +78,75 @@ internal fun SingleCurrencyOverviewCard(
         label = "singleCardColor"
     )
 
-    // Apple Card style: dark gradient background, data is the hero
-    // translucent 时降低不透明度，让首页背景图透出
-    val gradTop = if (translucent) 0.72f else 0.95f
-    val gradBottom = if (translucent) 0.52f else 0.75f
-    Box(
+    // Hero 材质：底色 / 顶部高光 / 描边全部由 LiquidCard 提供。
+    // 用户自定义色不再铺整卡，只落在币种名旁的小圆点上。
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(
-                        cardColor.copy(alpha = gradTop),
-                        cardColor.copy(alpha = gradBottom).copy(red = (cardColor.red * 0.6f).coerceIn(0f, 1f))
-                    )
-                )
-            )
+            .padding(horizontal = LiquidSpace.PagePadding),
+        material = LiquidMaterial.Hero,
+        size = LiquidSize.Lg,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp)) {
-            // Lightweight header: asset name + month picker
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AccentDotLabel(
+                text = defaultAsset?.name ?: "个人",
+                accent = accentColor,
+                color = scheme.onSurfaceVariant
+            )
+            MonthPickerChip(
+                displayCalendar = displayCalendar,
+                onMonthClick = onMonthClick,
+                translucent = translucent
+            )
+        }
+
+        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+
+        // 余额是本卡的视觉主角，纯 onSurface，不用彩色
+        Text(
+            text = "${symbol}${String.format("%.2f", balance)}",
+            style = LiquidType.DisplayL.tabularNumbers(),
+            color = scheme.onSurface
+        )
+
+        // Budget progress bar (if budget set)
+        if (monthlyBudget > 0) {
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+            val progress = (periodExpense / monthlyBudget).coerceIn(0.0, 1.0).toFloat()
+            val remaining = monthlyBudget - periodExpense
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = defaultAsset?.name ?: "个人",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    text = "预算剩余 ${symbol}${String.format("%.0f", remaining.coerceAtLeast(0.0))}",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.White.copy(alpha = 0.12f),
-                    onClick = onMonthClick
-                ) {
-                    Text(
-                        text = "${displayCalendar.get(Calendar.YEAR)}.${String.format("%02d", displayCalendar.get(Calendar.MONTH) + 1)} ▾",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = "${String.format("%.0f", progress * 100)}%",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
+                )
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Balance hero number - the visual protagonist
-            Text(
-                text = "${symbol}${String.format("%.2f", balance)}",
-                color = Color.White,
-                fontSize = 40.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1).sp
-            )
-
-            // Budget progress bar (if budget set)
-            if (monthlyBudget > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
-                val progress = (periodExpense / monthlyBudget).coerceIn(0.0, 1.0).toFloat()
-                val remaining = monthlyBudget - periodExpense
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "预算剩余 ${symbol}${String.format("%.0f", remaining.coerceAtLeast(0.0))}",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 11.sp
-                    )
-                    Text(
-                        text = "${String.format("%.0f", progress * 100)}%",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 11.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.15f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                if (progress > 0.9f) Color(0xFFFF453A) else Color.White.copy(alpha = 0.7f)
-                            )
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Compact income/expense row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(32.dp)
-            ) {
-                Column {
-                    Text(text = "收入", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${symbol}${String.format("%.2f", periodIncome)}",
-                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Column {
-                    Text(text = "支出", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${symbol}${String.format("%.2f", periodExpense)}",
-                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(6.dp))
+            BudgetBar(progress = progress, isDark = isDark)
         }
+
+        Spacer(modifier = Modifier.height(LiquidSpace.CardPaddingCompact))
+
+        IncomeExpenseRow(
+            symbol = symbol,
+            income = periodIncome,
+            expense = periodExpense,
+            isDark = isDark
+        )
     }
 }
 
@@ -210,15 +161,13 @@ internal fun MultiCurrencyOverviewCards(
     translucent: Boolean = false
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val gradTop = if (translucent) 0.72f else 0.95f
-    val gradBottom = if (translucent) 0.52f else 0.75f
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = LiquidSpace.PagePadding),
+        horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
         items(allAssets, key = { it.id }) { asset ->
             val resolvedColor = resolveCardColor(asset, isDark)
-            val cardColor by animateColorAsState(
+            val accentColor by animateColorAsState(
                 targetValue = resolvedColor,
                 animationSpec = if (enableAnimations) {
                     tween(durationMillis = 180, easing = MotionCurves.FastOutSlowIn)
@@ -231,132 +180,201 @@ internal fun MultiCurrencyOverviewCards(
             val isDefault = asset.isDefault
 
             val interactionSource = remember { MutableInteractionSource() }
-            // Apple Card style: dark gradient
-            Box(
+            val scheme = MaterialTheme.colorScheme
+
+            // Glass 材质：每张卡中性，币种色只做小圆点强调
+            LiquidCard(
                 modifier = Modifier
                     .width(300.dp)
-                    .clip(RoundedCornerShape(32.dp))
                     .pressScale(interactionSource)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = {}
-                    )
-                    .background(
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(
-                                cardColor.copy(alpha = gradTop),
-                                cardColor.copy(alpha = gradBottom).copy(red = (cardColor.red * 0.6f).coerceIn(0f, 1f))
-                            )
-                        )
-                    )
+                    ),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDark
             ) {
-                Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AccentDotLabel(
+                            text = asset.name,
+                            accent = accentColor,
+                            color = scheme.onSurfaceVariant
+                        )
+                        if (isDefault) {
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = asset.name,
-                                color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (isDefault) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "默认",
-                                    color = Color.White.copy(alpha = 0.5f),
-                                    fontSize = 10.sp,
-                                    modifier = Modifier
-                                        .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.12f),
-                            onClick = onMonthClick
-                        ) {
-                            Text(
-                                text = "${displayCalendar.get(Calendar.YEAR)}.${String.format("%02d", displayCalendar.get(Calendar.MONTH) + 1)} ▾",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = "默认",
+                                style = LiquidType.Micro,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .background(
+                                        color = scheme.onSurface.copy(alpha = 0.06f),
+                                        shape = RoundedCornerShape(LiquidRadius.Xs)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "${asset.symbol}${String.format("%.2f", income - expense)}",
-                        color = Color.White,
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp
+                    MonthPickerChip(
+                        displayCalendar = displayCalendar,
+                        onMonthClick = onMonthClick,
+                        translucent = translucent
                     )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(32.dp)
-                    ) {
-                        Column {
-                            Text(
-                                text = "收入",
-                                color = Color.White.copy(alpha = 0.45f),
-                                fontSize = 11.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${asset.symbol}${String.format("%.2f", income)}",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "支出",
-                                color = Color.White.copy(alpha = 0.45f),
-                                fontSize = 11.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${asset.symbol}${String.format("%.2f", expense)}",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
                 }
+
+                Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+
+                Text(
+                    text = "${asset.symbol}${String.format("%.2f", income - expense)}",
+                    style = LiquidType.DisplayL.tabularNumbers(),
+                    color = scheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(LiquidSpace.CardPaddingCompact))
+
+                IncomeExpenseRow(
+                    symbol = asset.symbol,
+                    income = income,
+                    expense = expense,
+                    isDark = isDark
+                )
             }
+        }
+    }
+}
+
+/**
+ * 月份选择控件：首页总览卡里唯一的交互入口，点击回调 [onMonthClick]。
+ * 容器用 onSurface 的极低透明度，[translucent] 时略微加强以保证压在背景图上仍可读。
+ */
+@Composable
+private fun MonthPickerChip(
+    displayCalendar: Calendar,
+    onMonthClick: () -> Unit,
+    translucent: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(LiquidRadius.Xs),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (translucent) 0.10f else 0.06f),
+        onClick = onMonthClick
+    ) {
+        Text(
+            text = "${displayCalendar.get(Calendar.YEAR)}.${String.format("%02d", displayCalendar.get(Calendar.MONTH) + 1)} ▾",
+            style = LiquidType.Caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/** 币种名 + 用户自定义色的小圆点（色只做强调，不铺面）。 */
+@Composable
+private fun AccentDotLabel(
+    text: String,
+    accent: Color,
+    color: Color
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .background(color = accent.copy(alpha = 0.18f), shape = CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(color = accent, shape = CircleShape)
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = text, style = LiquidType.Caption, color = color)
+    }
+}
+
+/** 预算进度条：轨道 onSurface 6%，进度 primary，超阈值改用 expense。 */
+@Composable
+private fun BudgetBar(progress: Float, isDark: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val barShape = remember { RoundedCornerShape(2.dp) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(barShape)
+            .background(scheme.onSurface.copy(alpha = 0.06f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress)
+                .fillMaxHeight()
+                .clip(barShape)
+                .background(
+                    if (progress > 0.9f) LiquidColors.of(isDark).expense else scheme.primary
+                )
+        )
+    }
+}
+
+/** 收入 / 支出两列：标签走 Caption，数字走 ListTitle + 等宽数字与语义色。 */
+@Composable
+private fun IncomeExpenseRow(
+    symbol: String,
+    income: Double,
+    expense: Double,
+    isDark: Boolean
+) {
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(32.dp)
+    ) {
+        Column {
+            Text(text = "收入", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${symbol}${String.format("%.2f", income)}",
+                style = LiquidType.ListTitle.tabularNumbers(),
+                color = palette.income
+            )
+        }
+        Column {
+            Text(text = "支出", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${symbol}${String.format("%.2f", expense)}",
+                style = LiquidType.ListTitle.tabularNumbers(),
+                color = palette.expense
+            )
         }
     }
 }
 
 @Composable
 internal fun OverviewCardSkeleton() {
-    Card(
+    // 与真实总览卡同材质、同圆角（Hero / Lg），加载完成时卡片外形不跳变
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .padding(horizontal = LiquidSpace.PagePadding),
+        material = LiquidMaterial.Hero,
+        size = LiquidSize.Lg,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(24.dp)) {
-            Box(modifier = Modifier.fillMaxWidth(0.5f).height(20.dp).clip(RoundedCornerShape(4.dp)).shimmer())
-            Spacer(modifier = Modifier.height(16.dp))
-            Box(modifier = Modifier.fillMaxWidth(0.7f).height(40.dp).clip(RoundedCornerShape(8.dp)).shimmer())
-            Spacer(modifier = Modifier.height(16.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(4.dp)).shimmer())
-        }
+        Box(modifier = Modifier.fillMaxWidth(0.5f).height(20.dp).clip(RoundedCornerShape(4.dp)).shimmer())
+        Spacer(modifier = Modifier.height(16.dp))
+        Box(modifier = Modifier.fillMaxWidth(0.7f).height(40.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+        Spacer(modifier = Modifier.height(16.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(4.dp)).shimmer())
     }
 }
 
