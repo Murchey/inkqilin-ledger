@@ -40,6 +40,17 @@ import java.math.RoundingMode
 import kotlinx.coroutines.delay
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.luminance
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.motion.pressScale
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 enum class CalcType { COMPOUND_INTEREST, INCOME_TAX, SAVINGS_GOAL, INSTALLMENT, DCA, MATH_DOCS }
 enum class DcaFrequency(val label: String, val periodsPerYear: Int) {
     WEEKLY(
@@ -128,57 +139,64 @@ fun CalculatorScreen(
 
 @Composable
 fun CalculatorHubScreen(onSelect: (CalcType) -> Unit) {
+    // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只做内容层玻璃化。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.PagePadding),
+        verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
         calcItems.forEach { (type, title, desc) ->
-            val (icon, color) = when (type) {
-                CalcType.COMPOUND_INTEREST -> Pair(Icons.Default.Star, Color(0xFF4CAF50))
-                CalcType.INCOME_TAX -> Pair(
-                    Icons.Default.Info,
-                    Color(0xFFFF9800)
-                ); CalcType.SAVINGS_GOAL -> Pair(Icons.Default.Favorite, Color(0xFF2196F3))
-                CalcType.INSTALLMENT -> Pair(
-                    Icons.Default.ShoppingCart,
-                    Color(0xFF9C27B0)
-                ); CalcType.DCA -> Pair(Icons.Default.Refresh, Color(0xFF00897B))
-                CalcType.MATH_DOCS -> Pair(Icons.Default.Info, Color(0xFF607D8B))
+            val icon = when (type) {
+                CalcType.COMPOUND_INTEREST -> Icons.Default.Star
+                CalcType.INCOME_TAX -> Icons.Default.Info
+                CalcType.SAVINGS_GOAL -> Icons.Default.Favorite
+                CalcType.INSTALLMENT -> Icons.Default.ShoppingCart
+                CalcType.DCA -> Icons.Default.Refresh
+                CalcType.MATH_DOCS -> Icons.Default.Info
             }
-            Card(
+            val interactionSource = remember { MutableInteractionSource() }
+            // 圆角 / 内边距 / 描边 / 高光交给 LiquidCard；
+            // pressScale 与 LiquidCard 必须共用同一个 interactionSource，按压动画才收得到事件。
+            LiquidCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(interactionSource),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
                 onClick = { onSelect(type) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                )
+                interactionSource = interactionSource,
+                isDark = isDark
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 38dp 圆形容器 + 品牌 14% 底 + 品牌 tint（与设置页 SettingsLeadingIcon 同一规格）
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(color.copy(alpha = 0.15f)),
+                            .size(38.dp)
+                            .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Icon(icon, null, modifier = Modifier.size(26.dp), tint = color) }
-                    Spacer(Modifier.width(16.dp)); Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        fontWeight = FontWeight.Medium
-                    ); Text(
-                    desc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                }
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = palette.brand,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(title, style = LiquidType.ListTitle, color = scheme.onSurface)
+                        Text(desc, style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -205,8 +223,13 @@ fun OutputRow(label: String, value: String, isHighlight: Boolean = false) {
 @Composable
 fun ResultRow(label: String, value: String, color: Color = Color.Unspecified, bold: Boolean = false) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, color = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.onSurface, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(label, style = LiquidType.Body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            // 金额 / 数字一律等宽数字（spec §3）
+            style = LiquidType.Body.tabularNumbers().copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium),
+            color = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

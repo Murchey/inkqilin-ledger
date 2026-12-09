@@ -19,6 +19,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.util.ThemeManager
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 
 /** 格式化为两位小数 */
 fun Double.f2(): String = String.format("%.2f", this)
@@ -113,49 +126,105 @@ fun PersonalIncomeTaxScreen() {
         return Triple(monthlyTax, monthlyTaxable, income - si - sd - monthlyTax)
     }
 
+    // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不再铺底。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    // 输入框去实体底，让玻璃卡透出来；焦点态走品牌色
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent,
+        focusedBorderColor = palette.brand,
+        unfocusedBorderColor = scheme.outlineVariant,
+        cursorColor = palette.brand
+    )
+    // 输入框统一 radiusXs（spec §3）
+    val fieldShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.PagePadding),
+        verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
         // ─── 标题行 + 设置按钮 ───
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("个人所得税", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { showSettings = true }) {
-                Icon(Icons.Default.Settings, contentDescription = "税率设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("个人所得税", style = LiquidType.BarTitle, color = scheme.onSurface)
+            // 设置入口：38dp 圆形容器 + 品牌 14% 底 + 品牌 tint；点击仍只做 showSettings = true
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(palette.brand.copy(alpha = 0.14f))
+                    .clickable { showSettings = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "税率设置",
+                    tint = palette.brand,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 
-        OutlinedTextField(
-            value = incomeText, onValueChange = { v -> incomeText = v; monthlyIncome = v.toFloatOrNull()?.coerceAtLeast(0f) ?: monthlyIncome },
-            label = { Text("税前月薪") }, leadingIcon = { Text("¥", style = MaterialTheme.typography.titleMedium) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = socialInsuranceText, onValueChange = { v -> socialInsuranceText = v; socialInsurance = v.toFloatOrNull()?.coerceAtLeast(0f) ?: socialInsurance },
-            label = { Text("五险一金（个人）") }, leadingIcon = { Text("\uD83D\uDEE1\uFE0F", style = MaterialTheme.typography.titleMedium) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = specialDeductionText, onValueChange = { v -> specialDeductionText = v; specialDeduction = v.toFloatOrNull()?.coerceAtLeast(0f) ?: specialDeduction },
-            label = { Text("专项附加扣除") }, leadingIcon = { Text("\uD83D\uDCCB", style = MaterialTheme.typography.titleMedium) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
+        // 输入卡：圆角 / 内边距 / 描边 / 高光全部交给 LiquidCard
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth(),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
+            OutlinedTextField(
+                value = incomeText, onValueChange = { v -> incomeText = v; monthlyIncome = v.toFloatOrNull()?.coerceAtLeast(0f) ?: monthlyIncome },
+                label = { Text("税前月薪") }, leadingIcon = { Text("¥", style = LiquidType.ListTitle) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(),
+                shape = fieldShape, colors = fieldColors
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = socialInsuranceText, onValueChange = { v -> socialInsuranceText = v; socialInsurance = v.toFloatOrNull()?.coerceAtLeast(0f) ?: socialInsurance },
+                label = { Text("五险一金（个人）") }, leadingIcon = { Text("\uD83D\uDEE1\uFE0F", style = LiquidType.ListTitle) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(),
+                shape = fieldShape, colors = fieldColors
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = specialDeductionText, onValueChange = { v -> specialDeductionText = v; specialDeduction = v.toFloatOrNull()?.coerceAtLeast(0f) ?: specialDeduction },
+                label = { Text("专项附加扣除") }, leadingIcon = { Text("\uD83D\uDCCB", style = LiquidType.ListTitle) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(),
+                shape = fieldShape, colors = fieldColors
+            )
+        }
 
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val taxResult = calcMonthlyTax(monthlyIncome.toDouble(), socialInsurance.toDouble(), specialDeduction.toDouble())
-                Text("个税计算结果", fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("月应纳税所得额"); Text("¥${taxResult.second.f2()}")
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("每月应缴税额"); Text("¥${taxResult.first.f2()}", color = Color(0xFFFF5722))
-                }
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("税后到手"); Text("¥${taxResult.third.f2()}", fontWeight = FontWeight.Bold, color = Color(0xFF4CAF50))
-                }
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth(),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
+            val taxResult = calcMonthlyTax(monthlyIncome.toDouble(), socialInsurance.toDouble(), specialDeduction.toDouble())
+            Text("个税计算结果", style = LiquidType.CardTitle, color = scheme.onSurface)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("月应纳税所得额", style = LiquidType.Body, color = scheme.onSurfaceVariant)
+                Text("¥${taxResult.second.f2()}", style = LiquidType.Body.tabularNumbers(), color = scheme.onSurface)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("每月应缴税额", style = LiquidType.Body, color = scheme.onSurfaceVariant)
+                Text("¥${taxResult.first.f2()}", style = LiquidType.Body.tabularNumbers(), color = palette.expense)
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("税后到手", style = LiquidType.Body, color = scheme.onSurfaceVariant)
+                Text("¥${taxResult.third.f2()}", style = LiquidType.ListTitle.tabularNumbers(), color = palette.income)
             }
         }
     }

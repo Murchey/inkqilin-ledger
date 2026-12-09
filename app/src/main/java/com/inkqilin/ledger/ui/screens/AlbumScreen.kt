@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -67,6 +68,14 @@ import androidx.core.content.FileProvider
 import com.inkqilin.ledger.data.AlbumPhoto
 import com.inkqilin.ledger.util.DeviceCompat
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.motion.pressScale
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -84,6 +93,12 @@ fun AlbumScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val photos by viewModel.allAlbumPhotos.collectAsState()
+
+    // Liquid Ink 视觉：页面底由外层 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不再铺底。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard，图标一律 38dp 圆形容器。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
 
     // Reset capsule when page becomes active
     val expansionProgress = remember { Animatable(0f) }
@@ -308,82 +323,157 @@ fun AlbumScreen(
             }
 
             if (isSelectionMode) {
-                Row(
+                // 选择态工具条：LiquidCard(Glass, Sm) 作外框，内部「关闭 / 计数 / 全选 / 删除」。
+                // 关闭为 38dp 品牌圆形图标容器，全选为品牌渐变药丸，删除固定 error 语义色；回调与文案保持不变。
+                LiquidCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = LiquidSpace.PagePadding)
+                        .padding(top = 4.dp),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    contentPadding = 8.dp,
+                    isDark = isDark
                 ) {
-                    IconButton(onClick = {
-                        isSelectionMode = false
-                        selectedIds = emptySet()
-                    }) {
-                        Icon(Icons.Default.Close, contentDescription = "取消")
-                    }
-                    Text(
-                        "已选 ${selectedIds.size} 项",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = {
-                        selectedIds = if (selectedIds.size == photos.size) {
-                            emptySet()
-                        } else {
-                            photos.map { it.id }.toSet()
-                        }
-                    }) {
-                        Text(if (selectedIds.size == photos.size) "取消全选" else "全选")
-                    }
-                    IconButton(
-                        onClick = { showBatchDeleteConfirm = true },
-                        enabled = selectedIds.isNotEmpty()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "删除",
-                            tint = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                        // 取消：38dp 圆形容器 + 品牌色 14% 底 + 品牌色图标，与设置页图标容器同一套模板
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape)
+                                .clickable {
+                                    isSelectionMode = false
+                                    selectedIds = emptySet()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "取消",
+                                modifier = Modifier.size(20.dp),
+                                tint = palette.brand
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                        Text(
+                            "已选 ${selectedIds.size} 项",
+                            style = LiquidType.ListTitle.tabularNumbers(),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        // 全选：品牌渐变药丸，52dp 高 / 26dp 圆角；Brush 与 Shape 都 remember 缓存
+                        val selectAllShape = remember { RoundedCornerShape(26.dp) }
+                        val selectAllBrush = remember(palette.brand, palette.brandAlt) {
+                            Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
+                        }
+                        val selectAllInteractionSource = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = {
+                                selectedIds = if (selectedIds.size == photos.size) {
+                                    emptySet()
+                                } else {
+                                    photos.map { it.id }.toSet()
+                                }
+                            },
+                            modifier = Modifier
+                                .height(52.dp)
+                                .clip(selectAllShape)
+                                .background(selectAllBrush)
+                                .pressScale(selectAllInteractionSource),
+                            shape = selectAllShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = Color.White
+                            ),
+                            interactionSource = selectAllInteractionSource,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            elevation = null
+                        ) {
+                            Text(
+                                if (selectedIds.size == photos.size) "取消全选" else "全选",
+                                style = LiquidType.BarTitle
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        // 删除：危险操作固定 error 语义色；未选中时降到 30% 透明度，保持原 enabled 语义
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    color = scheme.error.copy(alpha = if (selectedIds.isNotEmpty()) 0.12f else 0.06f),
+                                    shape = CircleShape
+                                )
+                                .clickable(enabled = selectedIds.isNotEmpty()) { showBatchDeleteConfirm = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "删除",
+                                modifier = Modifier.size(20.dp),
+                                tint = if (selectedIds.isNotEmpty()) scheme.error
+                                else scheme.onSurface.copy(alpha = 0.3f)
+                            )
+                        }
                     }
                 }
             }
 
             if (photos.isEmpty()) {
-                Column(
+                // 空态：Glass 卡 + 38dp 品牌圆形图标容器 + CardTitle / Caption，与回收站、币种页同一套模板
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .padding(horizontal = LiquidSpace.PagePadding),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = null,
-                        modifier = Modifier.size(72.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "还没有照片",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "下拉页面拍照，或点击右下角从相册选择",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
+                    LiquidCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        material = LiquidMaterial.Glass,
+                        size = LiquidSize.Sm,
+                        isDark = isDark
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            SettingsLeadingIcon(Icons.Default.Star)
+                            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                            Text(
+                                "还没有照片",
+                                style = LiquidType.CardTitle,
+                                color = scheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "下拉页面拍照，或点击右下角从相册选择",
+                                style = LiquidType.Caption,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             } else {
                 val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = safeAreaBottom + floatingContentBottomInset),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(
+                        start = LiquidSpace.PagePadding,
+                        end = LiquidSpace.PagePadding,
+                        top = 12.dp,
+                        bottom = safeAreaBottom + floatingContentBottomInset
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap),
+                    verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
                 ) {
                     items(photos, key = { it.id }) { photo ->
                         AlbumPhotoCard(
