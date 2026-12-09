@@ -11,6 +11,7 @@
 | S1a | home-overview | `HomeOverviewCards.kt` 两张总览卡 | 通过 | ①骨架屏改用 `LiquidCard(Hero/Lg)`，与真实卡同材质同圆角；②删除失效 import `FontWeight` / `sp` |
 | S1b | home-trend | `HomeScreen.kt` 的 `item(key="trend")` | 通过 | 今日柱渐变由纵向改对角（对齐效果图 `brandGrad`） |
 | S1b | dock-fab | `MainScreen.kt` 三函数 | 通过（真机亮暗两态） | 无 |
+| S4 | s4-category / s4-currency / s4-cycle | 分类管理、币种管理、周期账单（列表 + 编辑页） | 通过（真机亮色；`verify/s4-*.png`） | 外部 GitHub Desktop 切分支触发自动 stash 回滚，已从 `stash@{1}` 恢复并分两次提交锁定（`e17c0eb`、`1c240ce`） |
 | S3 | s3-txlist / s3-search / s3-recycle | 账单行与异常提醒、搜索页、回收站 | 通过（真机亮色；`verify/s3-search.png`） | ①`LiquidCard` 新增可选 `interactionSource`，修复账单行 `pressScale` 按压动画失效；②`SearchScreen` 因 Kotlin 编译器 ICE 把 `when` 提取为局部变量（等价重构，已复核逻辑） |
 | S2c | s2-settings / s2-assets / s2-renqing | 设置页 4 文件；资产页 2 文件；人情主页 1 文件 | 通过（真机暗色；亮色因 App 内设为深色模式未能验证） | ①修 `SettingsDrawer` 多子元素叠放 bug（`AnimatedVisibility` 内容槽类 Box 布局，模式卡与单选卡重叠）→ 内层包 `Column`；②人情页按我的指示跳过「新增月度柱状卡」，避免把视觉改造扩成新增功能 |
 | S2a | s2-stats | `StatisticsScreen.kt`、`StatisticsBodyItems.kt` 分段控件与卡片容器 | 通过（真机亮暗两态） | ①`LiquidCard` 新增可选 `contentPadding`，给四处分段控件传 4.dp，把外框高度从 68–72dp 压到约 44dp（贴近效果图 38dp）；②趋势/占比切换、币种下拉两处仍是旧实心蓝块，我另改为玻璃外框 + 品牌胶囊 |
@@ -48,23 +49,20 @@
 
 ## 待处理
 
-- [x] 首页 Bento 布局（`verify/home-bento-dark.png` / `home-bento-light.png`）
-- [x] 记一笔页 + 金额键盘（`verify/addtx-dark.png` / `addtx-light.png` / `addtx-dark-scrolled.png` / `addtx-dark-fixed.png`）
-- [x] 全局底色（`LiquidBackdrop` 提到 `MainScreen` 铺满整屏）+ 顶栏换肤 + 修标题路由 bug（`verify/tb-addtx-dark.png`、`tb-home-fixed-dark.png`）
-- [ ] FAB 快捷菜单底部弹窗（资产管理/周期账单/多功能计算/手动记一笔）仍为旧样式，待改
-- [ ] S1b/S1c 尚未提交：等待用户确认 11:14 的远端推送来源
-- [ ] 异常提醒条（`AnomalyAlertCard`）与账单行（`TransactionListItems`）换肤
-- [x] 记一笔页改造
-- [x] 统计页筛选条 / 卡片容器 / FAB 快捷菜单
-- [ ] 统计页剩余：卡片内小节标题字阶（趋势图 / 分类占比 / 分类排行仍用 titleMedium）、图表区间胶囊
-- [ ] 首页异常提醒条（`HomeAnomalyAlerts`）与账单行（`TransactionListItems`）换肤
-- [x] 资产 / 人情 / 设置 页逐页改造（`verify/pg-assets-dark.png`、`pg-settings-fixed.png`）
-- [ ] 亮色模式全页复验：App 内「深浅色模式」当前为深色，需临时切换后截图再切回
-- [ ] 人情主页暂无「按月净额」卡；月度趋势在 `RenQingStatsScreen.kt`，待单独改造
-- [ ] 资产页右下角「+」仍是旧的蓝色圆形 FAB，与全站渐变药丸不一致
-- [ ] 设置页 `AutoRecordSettings.kt`、`WidgetSettingsPanel.kt`、`ColorPickerButton.kt` 内部样式未纳入范围
-- [ ] 统计 / 资产 / 人情 / 设置 逐页改造
+**剩余二级页**（尚未改造）：记账相册、账单导入、OCR 批识别、云备份、AI 配置、OCR 配置、计算器族（复利/个税/储蓄/分期/定投）、人情统计与详情页、关键词管理、联系人管理。
+
+**未收口的小问题**：
+
+- [ ] 周期账单列表页 FAB 仍是品牌色圆形，与首页/资产页的渐变药丸不一致
+- [ ] 人情主页没有「按月净额」卡；月度趋势在 `RenQingStatsScreen.kt`，待单独改造
 - [ ] 底部 dock 在 5 个 Tab（相册/人情开启）下的排布需真机确认
+- [ ] `AppleDialogs.kt` 弹窗本体仍是旧玻璃，与页面卡片是两套质感
+
+## 外部 GUI 干扰（重要）
+
+2026-12-09 18:58，**GitHub Desktop 切换分支时自动 stash 并 reset 了工作区**，把所有未提交改动和未跟踪截图清空（reflog：`checkout: moving from redesign/liquid-ink to main` + `reset`）。
+
+应对：① 改动**尽快提交**，不要长时间挂在未提交状态；② 被清掉的未跟踪文件可从 `git stash list` 恢复；③ 在该仓库操作 GitHub Desktop 前先停手。
 
 ## 真机操作规范（踩过坑，必须遵守）
 
