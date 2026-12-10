@@ -1,21 +1,35 @@
 package com.inkqilin.ledger.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -36,34 +50,58 @@ fun SavingsGoalScreen() {
     var fwdMonthlyText by remember { mutableStateOf("2000") }
     var fwdMonthsText by remember { mutableStateOf("24") }
 
+    // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只做内容层玻璃化，不再重复铺底。
+    // 颜色一律走 palette / MaterialTheme.colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard，金额等宽数字。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val fieldShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = palette.brand,
+        cursorColor = palette.brand,
+        focusedLabelColor = palette.brand
+    )
+
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(LiquidSpace.PagePadding),
+        verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
         SavingsModeTabs(mode) { mode = it }
 
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth(),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (mode) {
                     SavingsMode.MONTHLY -> {
-                        LabelField("目标金额"); MoneyInput(goalText, { goalText = it }, "¥", Color(0xFF2196F3))
+                        LabelField("目标金额"); MoneyInput(goalText, { goalText = it }, "¥", palette.brand)
                         LabelField("计划期限"); MonthsInput(monthsText, { monthsText = it })
                     }
                     SavingsMode.TIMELINE -> {
-                        LabelField("目标金额"); MoneyInput(goalText, { goalText = it }, "¥", Color(0xFF2196F3))
-                        LabelField("每月可存"); MoneyInput(monthlyText, { monthlyText = it }, "¥", Color(0xFFFF6D00))
+                        LabelField("目标金额"); MoneyInput(goalText, { goalText = it }, "¥", palette.brand)
+                        LabelField("每月可存"); MoneyInput(monthlyText, { monthlyText = it }, "¥", palette.warn)
                     }
                     SavingsMode.FORWARD -> {
-                        LabelField("每月存入"); MoneyInput(fwdMonthlyText, { fwdMonthlyText = it }, "¥", Color(0xFF4CAF50))
+                        LabelField("每月存入"); MoneyInput(fwdMonthlyText, { fwdMonthlyText = it }, "¥", palette.income)
                         LabelField("计划期限"); MonthsInput(fwdMonthsText, { fwdMonthsText = it })
                     }
                 }
                 HorizontalDivider()
-                LabelField("已有存款"); MoneyInput(savedText, { savedText = it }, "¥", Color.Gray)
+                LabelField("已有存款"); MoneyInput(savedText, { savedText = it }, "¥", scheme.onSurfaceVariant)
                 LabelField("预估年化")
                 OutlinedTextField(value = rateText, onValueChange = { rateText = it },
-                    trailingIcon = { Text("%") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                    trailingIcon = { Text("%", style = LiquidType.Caption, color = scheme.onSurfaceVariant) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    shape = fieldShape,
+                    textStyle = LiquidType.ListTitle.tabularNumbers(),
+                    colors = fieldColors)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("0" to "不计息", "2" to "货币基金", "3" to "定期").forEach { (v, l) ->
                         QuickChip(v, l, rateText) { rateText = v }
@@ -72,10 +110,16 @@ fun SavingsGoalScreen() {
             }
         }
 
-        when (mode) {
-            SavingsMode.MONTHLY -> MonthlyResult(goalText, monthsText, savedText, rateText)
-            SavingsMode.TIMELINE -> TimelineResult(goalText, monthlyText, savedText, rateText)
-            SavingsMode.FORWARD -> ForwardResult(fwdMonthlyText, fwdMonthsText, savedText, rateText)
+        // 结果分区：与输入卡之间保持 SectionGap（外层已提供 CardGap，这里补足差值）
+        Column(
+            modifier = Modifier.padding(top = LiquidSpace.SectionGap - LiquidSpace.CardGap),
+            verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
+        ) {
+            when (mode) {
+                SavingsMode.MONTHLY -> MonthlyResult(goalText, monthsText, savedText, rateText)
+                SavingsMode.TIMELINE -> TimelineResult(goalText, monthlyText, savedText, rateText)
+                SavingsMode.FORWARD -> ForwardResult(fwdMonthlyText, fwdMonthsText, savedText, rateText)
+            }
         }
         Spacer(modifier = Modifier.height(76.dp))
     }
@@ -84,6 +128,8 @@ fun SavingsGoalScreen() {
 
 @Composable
 private fun MonthlyResult(goalText: String, monthsText: String, savedText: String, rateText: String) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
     val goal = goalText.toBigDecimalOrNull() ?: return
     val n = monthsText.toIntOrNull()?.coerceIn(1, 600) ?: return
     val saved = savedText.toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -98,7 +144,7 @@ private fun MonthlyResult(goalText: String, monthsText: String, savedText: Strin
     val daily = monthly.divide(BigDecimal(30), 0, RoundingMode.CEILING)
     val totalInterest = goal.subtract(monthly.multiply(BigDecimal(n)).add(saved)).coerceAtLeast(BigDecimal.ZERO)
 
-    BigResult("每月需存", "¥${monthly.toPlainString()}", Color(0xFF2196F3)) {
+    BigResult("每月需存", "¥${monthly.toPlainString()}", palette.brand) {
         InfoRow("每天约", "¥${daily.toPlainString()}")
         InfoRow("目标金额", "¥${smartFmt(goal)}")
         InfoRow("期限", "${n}个月（${futureDate(n)}）")
@@ -108,6 +154,9 @@ private fun MonthlyResult(goalText: String, monthsText: String, savedText: Strin
 
 @Composable
 private fun TimelineResult(goalText: String, monthlyText: String, savedText: String, rateText: String) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
     val goal = goalText.toBigDecimalOrNull() ?: return
     val monthly = monthlyText.toBigDecimalOrNull() ?: return; if (monthly <= BigDecimal.ZERO) return
     val saved = savedText.toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -121,20 +170,44 @@ private fun TimelineResult(goalText: String, monthlyText: String, savedText: Str
     val totalInt = (bal - totalIn).coerceAtLeast(BigDecimal.ZERO)
 
     if (reached) {
-        BigResult("预计达标", timeStr, Color(0xFFFF6D00)) {
+        BigResult("预计达标", timeStr, palette.warn) {
             InfoRow("达标日期", futureDate(m)); InfoRow("届时总额", "¥${smartFmt(bal)}")
             InfoRow("累计投入", "¥${smartFmt(totalIn)}"); if (rate > 0) InfoRow("累计利息", "¥${smartFmt(totalInt)}")
         }
     } else {
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.08f))) {
-            Text("按当前存款和利率，50年内无法达成目标。请提高月存金额。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth(),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Sm,
+            isDark = isDark
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 未达标提示：38dp 圆形容器 + error 危险语义色
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(color = scheme.error.copy(alpha = 0.14f), shape = CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = scheme.error
+                    )
+                }
+                Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                Text("按当前存款和利率，50年内无法达成目标。请提高月存金额。", style = LiquidType.Body, color = scheme.error)
+            }
         }
     }
 }
 
 @Composable
 private fun ForwardResult(monthlyText: String, monthsText: String, savedText: String, rateText: String) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
     val monthly = monthlyText.toBigDecimalOrNull() ?: return
     val n = monthsText.toIntOrNull()?.coerceIn(1, 600) ?: return
     val saved = savedText.toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -150,31 +223,36 @@ private fun ForwardResult(monthlyText: String, monthsText: String, savedText: St
     val profit = bal - totalInvested
     val profitPct = if (totalInvested > BigDecimal.ZERO) profit.multiply(BigDecimal(100)).divide(totalInvested, 1, RoundingMode.HALF_UP) else BigDecimal.ZERO
 
-    BigResult("到期总额", "¥${smartFmt(bal)}", Color(0xFF4CAF50)) {
+    BigResult("到期总额", "¥${smartFmt(bal)}", palette.income) {
         InfoRow("到期日期", futureDate(n)); InfoRow("累计投入", "¥${smartFmt(totalInvested)}")
         if (rate > 0) InfoRow("累计收益", "+¥${smartFmt(profit)}（+${profitPct}%）")
     }
 
     if (records.size > 1) {
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("增长明细", fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(4.dp))
+        LiquidCard(
+            modifier = Modifier.fillMaxWidth(),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("增长明细", style = LiquidType.CardTitle, color = scheme.onSurface); Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    Text("时间", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                    Text("总额", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.5f), textAlign = TextAlign.Center)
-                    Text("投入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.3f), textAlign = TextAlign.Center)
-                    Text("收益", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.2f), textAlign = TextAlign.Center)
+                    Text("时间", style = LiquidType.Caption, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Text("总额", style = LiquidType.Caption, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1.5f), textAlign = TextAlign.Center)
+                    Text("投入", style = LiquidType.Caption, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1.3f), textAlign = TextAlign.Center)
+                    Text("收益", style = LiquidType.Caption, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1.2f), textAlign = TextAlign.Center)
                 }
                 HorizontalDivider()
                 records.forEach { (months, balance, invested) ->
                     val pft = balance - invested
                     val label = if (months % 12 == 0) "第${months / 12}年" else "第${months}月"
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                        Text("¥${smartFmt(balance)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1.5f), textAlign = TextAlign.Center)
-                        Text("¥${smartFmt(invested)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1.3f), textAlign = TextAlign.Center)
-                        Text(if (rate > 0) "+¥${smartFmt(pft)}" else "—", style = MaterialTheme.typography.bodySmall,
-                            color = if (pft > BigDecimal.ZERO) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        Text(label, style = LiquidType.Caption, color = scheme.onSurface, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        Text("¥${smartFmt(balance)}", style = LiquidType.Caption.copy(fontWeight = FontWeight.Medium).tabularNumbers(), color = scheme.onSurface, modifier = Modifier.weight(1.5f), textAlign = TextAlign.Center)
+                        Text("¥${smartFmt(invested)}", style = LiquidType.Caption.tabularNumbers(), color = scheme.onSurfaceVariant, modifier = Modifier.weight(1.3f), textAlign = TextAlign.Center)
+                        Text(if (rate > 0) "+¥${smartFmt(pft)}" else "—", style = LiquidType.Caption.tabularNumbers(),
+                            color = if (pft > BigDecimal.ZERO) palette.income else scheme.onSurfaceVariant,
                             modifier = Modifier.weight(1.2f), textAlign = TextAlign.Center)
                     }
                 }
@@ -184,59 +262,139 @@ private fun ForwardResult(monthlyText: String, monthsText: String, savedText: St
 }
 // ════ UI Helpers ════
 
+/**
+ * 模式分段控件：LiquidCard(Glass, Sm) 作外框（contentPadding = 4.dp），内部三项等分；
+ * 选中块为品牌色 16% 底 + Xs 方形圆角，文字品牌色。选择回调与文案保持不变。
+ */
 @Composable
 private fun SavingsModeTabs(current: SavingsMode, onSelect: (SavingsMode) -> Unit) {
-    TabRow(selectedTabIndex = current.ordinal,
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        contentColor = MaterialTheme.colorScheme.primary) {
-        SavingsMode.entries.forEach { m ->
-            Tab(selected = current == m, onClick = { onSelect(m) }, text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(m.label, fontWeight = if (current == m) FontWeight.Bold else FontWeight.Normal)
-                    Text(m.desc, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        contentPadding = 4.dp,
+        isDark = isDark
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SavingsMode.entries.forEach { m ->
+                val selected = current == m
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .background(if (selected) palette.brand.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(m) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = m.label,
+                        style = LiquidType.Chip,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) palette.brand else scheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = m.desc,
+                        style = LiquidType.Micro,
+                        color = if (selected) palette.brand.copy(alpha = 0.75f)
+                        else scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
                 }
-            })
+            }
         }
     }
 }
 
 @Composable
 private fun LabelField(t: String) {
-    Text(t, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(t, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun MoneyInput(value: String, onChange: (String) -> Unit, prefix: String, tint: Color) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val fieldShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
     OutlinedTextField(value = value, onValueChange = onChange,
-        leadingIcon = { Text(prefix, style = MaterialTheme.typography.titleMedium, color = tint) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+        leadingIcon = { Text(prefix, style = LiquidType.ListTitle, color = tint) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = fieldShape,
+        textStyle = LiquidType.ListTitle.tabularNumbers(),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = palette.brand,
+            cursorColor = palette.brand,
+            focusedLabelColor = palette.brand
+        ))
 }
 
 @Composable
 private fun MonthsInput(value: String, onChange: (String) -> Unit) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val fieldShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
     OutlinedTextField(value = value, onValueChange = { v -> if (v.all { it.isDigit() } && v.length <= 3) onChange(v) },
-        trailingIcon = { Text("个月") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+        trailingIcon = { Text("个月", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = fieldShape,
+        textStyle = LiquidType.ListTitle.tabularNumbers(),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = palette.brand,
+            cursorColor = palette.brand,
+            focusedLabelColor = palette.brand
+        ))
 }
 
+/** 利率预设：方形品牌 chip（LiquidRadius.Xs + 品牌 14% 底），选中品牌色文字。 */
 @Composable
 private fun QuickChip(value: String, label: String, current: String, onSelect: () -> Unit) {
     val sel = current == value
-    Surface(onClick = onSelect, shape = RoundedCornerShape(8.dp),
-        color = if (sel) Color(0xFF2196F3) else MaterialTheme.colorScheme.surfaceVariant) {
-        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 12.sp,
-            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(LiquidRadius.Xs))
+            .background(
+                if (sel) palette.brand.copy(alpha = 0.14f)
+                else scheme.onSurface.copy(alpha = 0.06f)
+            )
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            style = LiquidType.Chip,
+            color = if (sel) palette.brand else scheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
 private fun BigResult(title: String, value: String, color: Color, details: @Composable ColumnScope.() -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f))) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = color)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+            Text(value, style = LiquidType.DisplayM.tabularNumbers(), color = color)
             HorizontalDivider()
             details()
         }
@@ -245,9 +403,10 @@ private fun BigResult(title: String, value: String, color: Color, details: @Comp
 
 @Composable
 private fun InfoRow(label: String, value: String) {
+    val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        Text(label, style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+        Text(value, style = LiquidType.Caption.copy(fontWeight = FontWeight.SemiBold).tabularNumbers(), color = scheme.onSurface)
     }
 }
 

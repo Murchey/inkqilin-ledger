@@ -5,20 +5,28 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.width
@@ -29,7 +37,15 @@ import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
-import com.inkqilin.ledger.ui.theme.appButtonElevation
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.motion.pressScale
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import com.inkqilin.ledger.util.BillImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,8 +61,11 @@ fun BillImportScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val existingCategories by viewModel.allCategories.collectAsState(initial = emptyList())
-    val isDark = isSystemInDarkTheme()
-    val dialogTextColor = if (isDark) Color.White else Color.Black
+    // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页不再重复铺底；
+    // 颜色一律走 palette / MaterialTheme.colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
 
     var parsedBills by remember { mutableStateOf<List<BillImporter.ParsedBill>>(emptyList()) }
     var parsedAssets by remember { mutableStateOf<List<BillImporter.ParsedAssetData>>(emptyList()) }
@@ -107,41 +126,38 @@ fun BillImportScreen(
             title = "选择导入格式",
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("请选择要导入的账单文件格式", style = MaterialTheme.typography.bodyMedium, color = dialogTextColor)
+                    Text(
+                        "请选择要导入的账单文件格式",
+                        style = LiquidType.Caption,
+                        color = scheme.onSurfaceVariant
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedButton(
+                    // 格式选项属于"图标类选择按钮"：一律方形（LiquidRadius.Xs）+ 品牌 14% 底，
+                    // 图标 20dp 品牌色；三处回调与原 OutlinedButton 完全一致。
+                    ImportFormatOption(
+                        icon = Icons.Default.Star,
+                        label = "本APP格式 (Excel)",
                         onClick = {
                             selectedFormat = "app"
                             showFormatDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("本APP格式 (Excel)", color = dialogTextColor)
-                    }
-                    OutlinedButton(
+                        }
+                    )
+                    ImportFormatOption(
+                        icon = Icons.Default.Email,
+                        label = "微信账单格式 (Excel)",
                         onClick = {
                             selectedFormat = "wechat"
                             showFormatDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("微信账单格式 (Excel)", color = dialogTextColor)
-                    }
-                    OutlinedButton(
+                        }
+                    )
+                    ImportFormatOption(
+                        icon = Icons.Default.AccountBox,
+                        label = "支付宝账单格式 (CSV)",
                         onClick = {
                             selectedFormat = "alipay"
                             showFormatDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AccountBox, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("支付宝账单格式 (CSV)", color = dialogTextColor)
-                    }
+                        }
+                    )
                 }
             },
             buttons = listOf(
@@ -157,29 +173,50 @@ fun BillImportScreen(
     if (isParsing || importProgress != null) {
         val (fraction, message) = importProgress ?: (0f to "正在解析账单...")
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = LiquidSpace.PagePadding),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    if (importProgress != null) "正在导入" else "操作已确认",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(message, style = MaterialTheme.typography.bodyLarge)
-                if (importProgress != null) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    LinearProgressIndicator(
-                        progress = { fraction.coerceIn(0f, 1f) },
-                        modifier = Modifier.width(220.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
+            // 进度卡：LiquidCard(Glass, Md)，进度条走品牌色，百分比等宽数字
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDark
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    SettingsLeadingIcon(Icons.Default.Refresh)
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
                     Text(
-                        "${(fraction * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (importProgress != null) "正在导入" else "操作已确认",
+                        style = LiquidType.DisplayM,
+                        color = scheme.onSurface
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        message,
+                        style = LiquidType.Body,
+                        color = scheme.onSurfaceVariant
+                    )
+                    if (importProgress != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        LinearProgressIndicator(
+                            progress = { fraction.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = palette.brand,
+                            trackColor = palette.brand.copy(alpha = 0.14f)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "${(fraction * 100).toInt()}%",
+                            style = LiquidType.Caption.tabularNumbers(),
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -188,22 +225,41 @@ fun BillImportScreen(
 
     // Results state
     if (parsedBills.isNotEmpty()) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Text(
-                "识别结果 (${parsedBills.size})",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "请确认并编辑后点击导入",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = LiquidSpace.PagePadding)
+                .padding(top = 12.dp)
+        ) {
+            // 页头卡：识别结果数量 + 说明，与下方账单卡同宽同材质
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsLeadingIcon(Icons.AutoMirrored.Filled.List)
+                    Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "识别结果 (${parsedBills.size})",
+                            style = LiquidType.CardTitle,
+                            color = scheme.onSurface
+                        )
+                        Text(
+                            "请确认并编辑后点击导入",
+                            style = LiquidType.Caption,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
             ) {
                 items(parsedBills) { bill ->
                     BillItemCard(
@@ -221,17 +277,31 @@ fun BillImportScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
+            // 底部操作：取消 = 次操作（方形品牌 chip，LiquidRadius.Xs + 品牌 14% 底）；
+            // 确认导入 = 主操作（品牌 → 青玉渐变药丸，52dp 高 / 26dp 圆角）。回调与原来完全一致。
             Row(
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onBack,
-                    modifier = Modifier.weight(1f).height(50.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .background(palette.brand.copy(alpha = 0.14f))
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("取消")
+                    Text("取消", style = LiquidType.BarTitle, color = palette.brand)
+                }
+                // pressScale 与 Button 共用同一个 interactionSource，按压动画才收得到事件
+                val confirmInteractionSource = remember { MutableInteractionSource() }
+                val confirmShape = remember { RoundedCornerShape(26.dp) }
+                val confirmBrush = remember(palette.brand, palette.brandAlt) {
+                    Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
                 }
                 Button(
                     onClick = {
@@ -319,10 +389,25 @@ fun BillImportScreen(
                             onBack()
                         }
                     },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    elevation = appButtonElevation()
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(confirmShape)
+                        .background(confirmBrush)
+                        .pressScale(confirmInteractionSource),
+                    shape = confirmShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White
+                    ),
+                    interactionSource = confirmInteractionSource,
+                    elevation = null
                 ) {
-                    Text("确认并导入 (${parsedBills.size})")
+                    Text(
+                        "确认并导入 (${parsedBills.size})",
+                        style = LiquidType.BarTitle,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -332,21 +417,37 @@ fun BillImportScreen(
     // Empty state (only show after we've tried parsing but got nothing, or user hasn't selected)
     if (!showFormatDialog && !isParsing && parsedBills.isEmpty()) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = LiquidSpace.PagePadding),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Default.Warning,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("未识别到账单数据", style = MaterialTheme.typography.bodyLarge)
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedButton(onClick = onBack) {
-                    Text("返回")
+            // 空态：与设置页同一套模板（38dp 品牌图标容器 + 两行文案 + 方形返回 chip）
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Md,
+                isDark = isDark
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    SettingsLeadingIcon(Icons.Default.Warning)
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                    Text("未识别到账单数据", style = LiquidType.CardTitle, color = scheme.onSurface)
+                    Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                            .background(palette.brand.copy(alpha = 0.14f))
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("返回", style = LiquidType.BarTitle, color = palette.brand)
+                    }
                 }
             }
         }
@@ -363,15 +464,20 @@ private fun BillItemCard(
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
 
-    Card(
+    // Liquid Ink 视觉：卡片走 LiquidCard(Glass, Sm)，颜色走 palette，字阶走 LiquidType，金额等宽数字。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val itemScheme = MaterialTheme.colorScheme
+    val tileShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+
+    LiquidCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -379,39 +485,69 @@ private fun BillItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (bill.type == TransactionType.EXPENSE) "-${bill.amount}" else "+${bill.amount}",
-                        color = if (bill.type == TransactionType.EXPENSE) androidx.compose.ui.graphics.Color(0xFFFF5252)
-                        else androidx.compose.ui.graphics.Color(0xFF4CAF50),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
+                        color = if (bill.type == TransactionType.EXPENSE) palette.expense else palette.income,
+                        style = LiquidType.BarTitle.tabularNumbers()
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(4.dp)
+                    // 分类标签：方形品牌 chip（LiquidRadius.Xs + 品牌 14% 底）
+                    Box(
+                        modifier = Modifier
+                            .clip(tileShape)
+                            .background(palette.brand.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = bill.category,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            style = LiquidType.Chip,
+                            color = palette.brand
                         )
                     }
                 }
                 if (bill.note.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = bill.note, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = bill.note,
+                        style = LiquidType.Body,
+                        color = itemScheme.onSurface
+                    )
                 }
                 Text(
                     text = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(bill.date),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = LiquidType.Caption.tabularNumbers(),
+                    color = itemScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = { showEditDialog = true }) {
-                Icon(Icons.Default.Create, contentDescription = "编辑")
+            // 操作：38dp 方形图标容器（品牌 14% 底），删除保留 error 语义色
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(tileShape)
+                    .background(palette.brand.copy(alpha = 0.14f))
+                    .clickable { showEditDialog = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Create,
+                    contentDescription = "编辑",
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.brand
+                )
             }
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Default.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(tileShape)
+                    .background(itemScheme.error.copy(alpha = 0.12f))
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "删除",
+                    modifier = Modifier.size(18.dp),
+                    tint = itemScheme.error
+                )
             }
         }
     }
@@ -423,6 +559,16 @@ private fun BillItemCard(
         var editType by remember { mutableStateOf(bill.type) }
         val categories = (existingCategories + listOf("餐饮", "交通", "购物", "娱乐", "居住", "医疗", "教育", "人情", "投资", "收入", "其他")).distinct()
 
+        // 弹窗内的视觉：输入框方角（LiquidRadius.Xs）+ 品牌焦点色；分类/类型选择按钮一律方形，不用 CircleShape。
+        val dialogPalette = LiquidColors.of(MaterialTheme.colorScheme.background.luminance() < 0.5f)
+        val dialogScheme = MaterialTheme.colorScheme
+        val xsShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+        val choiceChipColors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = dialogPalette.brand.copy(alpha = 0.14f),
+            selectedLabelColor = dialogPalette.brand,
+            labelColor = dialogScheme.onSurfaceVariant
+        )
+
         AppleAlertDialog(
             onDismissRequest = { showEditDialog = false },
             title = "编辑账单",
@@ -431,38 +577,58 @@ private fun BillItemCard(
                     OutlinedTextField(
                         value = editAmount,
                         onValueChange = { editAmount = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("金额") },
+                        label = { Text("金额", style = LiquidType.Caption) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = xsShape,
+                        textStyle = LiquidType.ListTitle.tabularNumbers(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = dialogPalette.brand,
+                            cursorColor = dialogPalette.brand,
+                            focusedLabelColor = dialogPalette.brand
+                        )
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = editType == TransactionType.EXPENSE,
                             onClick = { editType = TransactionType.EXPENSE },
-                            label = { Text("支出") }
+                            label = { Text("支出", style = LiquidType.Chip) },
+                            shape = xsShape,
+                            colors = choiceChipColors
                         )
                         FilterChip(
                             selected = editType == TransactionType.INCOME,
                             onClick = { editType = TransactionType.INCOME },
-                            label = { Text("收入") }
+                            label = { Text("收入", style = LiquidType.Chip) },
+                            shape = xsShape,
+                            colors = choiceChipColors
                         )
                     }
-                    Text("分类", style = MaterialTheme.typography.labelMedium)
+                    Text("分类", style = LiquidType.Caption, color = dialogScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         categories.forEach { cat ->
                             FilterChip(
                                 selected = editCategory == cat,
                                 onClick = { editCategory = cat },
-                                label = { Text(cat, fontSize = 12.sp) }
+                                label = { Text(cat, style = LiquidType.Chip) },
+                                shape = xsShape,
+                                colors = choiceChipColors
                             )
                         }
                     }
                     OutlinedTextField(
                         value = editNote,
                         onValueChange = { editNote = it },
-                        label = { Text("备注") },
+                        label = { Text("备注", style = LiquidType.Caption) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = xsShape,
+                        textStyle = LiquidType.Body,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = dialogPalette.brand,
+                            cursorColor = dialogPalette.brand,
+                            focusedLabelColor = dialogPalette.brand
+                        )
                     )
                 }
             },
@@ -479,6 +645,38 @@ private fun BillItemCard(
                     showEditDialog = false
                 }
             )
+        )
+    }
+}
+
+/** 弹窗内的格式选项：方形品牌 chip（LiquidRadius.Xs + 品牌 14% 底），图标 20dp 品牌色。 */
+@Composable
+private fun ImportFormatOption(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LiquidRadius.Xs))
+            .background(palette.brand.copy(alpha = 0.14f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = palette.brand
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = LiquidType.ListTitle,
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

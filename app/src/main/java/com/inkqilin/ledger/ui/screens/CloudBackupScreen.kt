@@ -3,8 +3,10 @@ package com.inkqilin.ledger.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +27,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,6 +60,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,6 +70,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import com.inkqilin.ledger.util.CloudBackupManager
 import com.inkqilin.ledger.util.CloudBackupProvider
 import com.inkqilin.ledger.util.AutoBackupStatus
@@ -257,42 +272,46 @@ fun CloudBackupScreen(
         }
     }
 
+    // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不再铺底。
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard；状态与回调保持原样。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp, bottom = 12.dp)
+            .padding(horizontal = LiquidSpace.PagePadding)
+            .padding(top = 8.dp, bottom = LiquidSpace.PagePadding)
     ) {
-        // Tab
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                label = { Text("本地备份") }
-            )
-            FilterChip(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                label = { Text("云端备份") }
-            )
-        }
+        // 本地 / 云端分段控件：Glass 外框 + 4dp 内边距，选中块为品牌 16% 方角底（不用圆形）
+        BackupSegmentedControl(
+            labels = listOf("本地备份", "云端备份"),
+            selectedIndex = selectedTab,
+            onSelect = { index -> selectedTab = index }
+        )
 
-        Spacer(Modifier.height(12.dp))
+        // 分区之间用 SectionGap（视图切换区 → 内容区）
+        Spacer(Modifier.height(LiquidSpace.SectionGap))
 
-        // 公共状态提示
+        // 公共状态提示：进度条与文案统一走品牌色 / colorScheme 语义色
         if (uiState is BackupUiState.Working) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = palette.brand,
+                trackColor = palette.brand.copy(alpha = 0.12f)
+            )
             Spacer(Modifier.height(6.dp))
-            Text("处理中…", style = MaterialTheme.typography.labelSmall)
+            Text("处理中…", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
         }
         when (val s = uiState) {
             is BackupUiState.Error -> {
-                Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text(s.message, color = scheme.error, style = LiquidType.Body)
                 Spacer(Modifier.height(8.dp))
             }
             is BackupUiState.Success -> {
-                Text(s.message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                Text(s.message, color = palette.brand, style = LiquidType.Body)
                 Spacer(Modifier.height(8.dp))
             }
             else -> Unit
@@ -300,18 +319,40 @@ fun CloudBackupScreen(
 
         if (selectedTab == 0) {
             val hasSafety = remember(localBackups) { CloudBackupManager.hasSafetyCopy(context) }
-            ListItem(
-                headlineContent = { Text("自动备份设置") },
-                supportingContent = {
-                    Text(
-                        backupStatusSummary(localSchedule, localBackupStatus),
-                        fontSize = 12.sp
-                    )
-                },
-                modifier = Modifier.clickable { onNavigateAutoBackup("local") }
-            )
-            HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
+            // 自动备份入口：与设置页列表卡同一套模板（Glass 卡 + 38dp 品牌圆形图标 + 右箭头）
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark
+            ) {
+                ListItem(
+                    headlineContent = {
+                        Text("自动备份设置", style = LiquidType.ListTitle, color = scheme.onSurface)
+                    },
+                    supportingContent = {
+                        Text(
+                            backupStatusSummary(localSchedule, localBackupStatus),
+                            style = LiquidType.Caption.tabularNumbers(),
+                            color = scheme.onSurfaceVariant
+                        )
+                    },
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Schedule) },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .clickable { onNavigateAutoBackup("local") },
+                    colors = settingsListItemColors()
+                )
+            }
+            Spacer(Modifier.height(LiquidSpace.CardGap))
             LocalBackupSection(
                 lastInfo = lastLocalBackupInfo,
                 backups = localBackups,
@@ -342,33 +383,88 @@ fun CloudBackupScreen(
                 }
             )
         } else {
-            ListItem(
-                headlineContent = { Text("自动备份设置") },
-                supportingContent = {
-                    Text(
-                        backupStatusSummary(cloudSchedule, cloudBackupStatus, providerConfigured),
-                        fontSize = 12.sp
-                    )
-                },
-                modifier = Modifier.clickable { onNavigateAutoBackup("cloud") }
-            )
-            HorizontalDivider()
+            // 自动备份入口：与设置页列表卡同一套模板（Glass 卡 + 38dp 品牌圆形图标 + 右箭头）
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark
+            ) {
+                ListItem(
+                    headlineContent = {
+                        Text("自动备份设置", style = LiquidType.ListTitle, color = scheme.onSurface)
+                    },
+                    supportingContent = {
+                        Text(
+                            backupStatusSummary(cloudSchedule, cloudBackupStatus, providerConfigured),
+                            style = LiquidType.Caption.tabularNumbers(),
+                            color = scheme.onSurfaceVariant
+                        )
+                    },
+                    leadingContent = { SettingsLeadingIcon(Icons.Default.Schedule) },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .clickable { onNavigateAutoBackup("cloud") },
+                    colors = settingsListItemColors()
+                )
+            }
+            Spacer(Modifier.height(LiquidSpace.CardGap))
+            Text("手动与自动云备份目标", style = LiquidType.CardTitle, color = scheme.onSurface)
             Spacer(Modifier.height(8.dp))
-            Text("手动与自动云备份目标", style = MaterialTheme.typography.labelMedium)
+            // 云服务目标：同样是品牌方角分段（选中 16% 底 + 品牌字色），enabled 语义与回调保持原样
+            BackupSegmentedControl(
+                labels = CloudBackupProvider.entries.map { it.label },
+                selectedIndex = CloudBackupProvider.entries.indexOf(provider),
+                enabled = uiState !is BackupUiState.Working,
+                onSelect = { index -> viewModel.setCloudBackupProvider(CloudBackupProvider.entries[index]) }
+            )
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CloudBackupProvider.entries.forEach { option ->
-                    FilterChip(
-                        selected = provider == option,
-                        enabled = uiState !is BackupUiState.Working,
-                        onClick = { viewModel.setCloudBackupProvider(option) },
-                        label = { Text(option.label) }
+                // 次操作：方形品牌 chip（LiquidRadius.Xs + 品牌 14% 底），替代原来的 TextButton
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .background(palette.brand.copy(alpha = 0.14f))
+                        .clickable { showCosSettings = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.brand
                     )
+                    Spacer(Modifier.width(4.dp))
+                    Text("COS 设置", style = LiquidType.Chip, color = palette.brand)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .background(palette.brand.copy(alpha = 0.14f))
+                        .clickable { showWebDavSettings = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Cloud,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.brand
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("WebDAV 设置", style = LiquidType.Chip, color = palette.brand)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { showCosSettings = true }) { Text("COS 设置") }
-                TextButton(onClick = { showWebDavSettings = true }) { Text("WebDAV 设置") }
-            }
+            Spacer(Modifier.height(LiquidSpace.CardGap))
             if (provider == CloudBackupProvider.WEBDAV) {
                 WebDavBackupSection(
                     config = webDavConfig,
@@ -725,5 +821,69 @@ private fun backupStatusSummary(
         failure != null -> "$frequency · $failure"
         success != null -> "$frequency · 最近成功 $success"
         else -> frequency
+    }
+}
+
+/**
+ * 备份页分段控件（纯视觉）：LiquidCard(Glass, Sm) 作外框，contentPadding = 4.dp 贴边，
+ * 内部各项等分，选中块为品牌色 16% 底 + LiquidRadius.Xs 方角 + 品牌色文字（不用 CircleShape）。
+ * 只负责外观；[onSelect] 由调用点传入原有回调，选项映射与业务逻辑不变。
+ */
+@Composable
+private fun BackupSegmentedControl(
+    labels: List<String>,
+    selectedIndex: Int,
+    enabled: Boolean = true,
+    onSelect: (Int) -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark,
+        contentPadding = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            labels.forEachIndexed { index, label ->
+                val isSelected = index == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(LiquidRadius.Xs))
+                        .background(
+                            if (isSelected) {
+                                palette.brand.copy(alpha = if (enabled) 0.16f else 0.08f)
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .clickable(
+                            enabled = enabled,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(index) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = LiquidType.Chip,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = when {
+                            !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            isSelected -> palette.brand
+                            else -> scheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }

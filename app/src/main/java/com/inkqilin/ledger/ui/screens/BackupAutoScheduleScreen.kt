@@ -1,9 +1,10 @@
 package com.inkqilin.ledger.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,16 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,12 +42,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.inkqilin.ledger.ui.TransactionViewModel
-import com.inkqilin.ledger.ui.theme.Corners
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import com.inkqilin.ledger.util.AutoBackupStatus
 import com.inkqilin.ledger.util.BackupFrequency
 import com.inkqilin.ledger.util.BackupSchedule
@@ -79,26 +87,29 @@ fun BackupAutoScheduleScreen(
         viewModel.cloudBackupStatus.collectAsState()
     }
 
+    // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不再铺底。
+    val scheme = MaterialTheme.colorScheme
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = LiquidSpace.PagePadding, vertical = 12.dp)
     ) {
         Text(
             if (isLocal) "自动备份（本地）" else "自动备份（云端）",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            style = LiquidType.ScreenTitle,
+            color = scheme.onSurface
         )
         Spacer(Modifier.height(6.dp))
         Text(
             "自动备份文件名以 auto_backup 开头，与手动备份区分。" +
                 if (!isLocal) "\n自动备份使用所选云端服务：${cloudProvider.label}。" else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = LiquidType.Body,
+            color = scheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(LiquidSpace.SectionGap))
 
         AutoBackupScheduleForm(
             schedule = schedule,
@@ -108,7 +119,7 @@ fun BackupAutoScheduleScreen(
             }
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(LiquidSpace.CardGap))
         AutoBackupStatusCard(status)
     }
 }
@@ -116,47 +127,48 @@ fun BackupAutoScheduleScreen(
 @Composable
 private fun AutoBackupStatusCard(status: AutoBackupStatus) {
     val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
-    Card(
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
+    LiquidCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = Corners.Md,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text("最近状态", style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(4.dp))
-            if (status.lastSuccessAt > 0L) {
-                Text(
-                    "最近成功：${formatter.format(Date(status.lastSuccessAt))}" +
-                        (status.lastSuccessName?.let { "（$it" } ?: "") +
-                        if (status.lastSuccessName != null && status.lastSuccessSize > 0L) {
-                            "，${CloudBackupManager.formatSize(status.lastSuccessSize)}）"
-                        } else if (status.lastSuccessName != null) {
-                            "）"
-                        } else {
-                            ""
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            } else {
-                Text("最近成功：暂无记录", style = MaterialTheme.typography.bodySmall)
-            }
-            status.lastError?.takeIf { it.isNotBlank() }?.let { error ->
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "最近失败：$error",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            status.cleanupWarning?.takeIf { it.isNotBlank() }?.let { warning ->
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "清理提示：$warning",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        Text("最近状态", style = LiquidType.CardTitle, color = scheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        if (status.lastSuccessAt > 0L) {
+            Text(
+                "最近成功：${formatter.format(Date(status.lastSuccessAt))}" +
+                    (status.lastSuccessName?.let { "（$it" } ?: "") +
+                    if (status.lastSuccessName != null && status.lastSuccessSize > 0L) {
+                        "，${CloudBackupManager.formatSize(status.lastSuccessSize)}）"
+                    } else if (status.lastSuccessName != null) {
+                        "）"
+                    } else {
+                        ""
+                    },
+                style = LiquidType.Caption.tabularNumbers(),
+                color = scheme.onSurface
+            )
+        } else {
+            Text("最近成功：暂无记录", style = LiquidType.Caption, color = scheme.onSurface)
+        }
+        status.lastError?.takeIf { it.isNotBlank() }?.let { error ->
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "最近失败：$error",
+                style = LiquidType.Caption,
+                color = scheme.error
+            )
+        }
+        status.cleanupWarning?.takeIf { it.isNotBlank() }?.let { warning ->
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "清理提示：$warning",
+                style = LiquidType.Caption,
+                color = scheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -168,80 +180,90 @@ fun AutoBackupScheduleForm(
 ) {
     // 密钥用本地草稿：避免 DataStore 异步回写导致光标前移/丢字
     var passwordDraft by remember { mutableStateOf(schedule.autoPassword) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val xsShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
 
-    Card(
+    LiquidCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = Corners.Md,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-            Text("备份时机", style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(8.dp))
-            FrequencyOptions(
-                selected = schedule.frequency,
-                onSelected = { frequency ->
-                    onChange { it.copy(frequency = frequency) }
-                }
-            )
-
-            when (schedule.frequency) {
-                BackupFrequency.WEEKLY -> {
-                    Spacer(Modifier.height(16.dp))
-                    WeeklyDayOptions(
-                        selectedWeekday = schedule.weekday,
-                        onSelected = { weekday -> onChange { it.copy(weekday = weekday) } }
-                    )
-                }
-
-                BackupFrequency.MONTHLY -> {
-                    Spacer(Modifier.height(16.dp))
-                    MonthlyDayOptions(
-                        selectedDay = schedule.dayOfMonth,
-                        onSelected = { day -> onChange { it.copy(dayOfMonth = day) } }
-                    )
-                }
-
-                else -> Unit
+        Text("备份时机", style = LiquidType.CardTitle, color = scheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        FrequencyOptions(
+            selected = schedule.frequency,
+            onSelected = { frequency ->
+                onChange { it.copy(frequency = frequency) }
             }
+        )
 
-            Spacer(Modifier.height(16.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("删除上次自动备份", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "仅删除 auto_backup 文件，手动备份保留",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = schedule.deletePreviousAuto,
-                    onCheckedChange = { checked ->
-                        onChange { it.copy(deletePreviousAuto = checked) }
-                    }
+        when (schedule.frequency) {
+            BackupFrequency.WEEKLY -> {
+                Spacer(Modifier.height(16.dp))
+                WeeklyDayOptions(
+                    selectedWeekday = schedule.weekday,
+                    onSelected = { weekday -> onChange { it.copy(weekday = weekday) } }
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = passwordDraft,
-                onValueChange = { new ->
-                    passwordDraft = new
-                    onChange { it.copy(autoPassword = new) }
-                },
-                label = { Text("自动备份密钥（可选）") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = {
-                    Text("填入后自动备份将加密；留空则不加密", style = MaterialTheme.typography.labelSmall)
-                },
-                modifier = Modifier.fillMaxWidth()
+            BackupFrequency.MONTHLY -> {
+                Spacer(Modifier.height(16.dp))
+                MonthlyDayOptions(
+                    selectedDay = schedule.dayOfMonth,
+                    onSelected = { day -> onChange { it.copy(dayOfMonth = day) } }
+                )
+            }
+
+            else -> Unit
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("删除上次自动备份", style = LiquidType.ListTitle, color = scheme.onSurface)
+                Text(
+                    "仅删除 auto_backup 文件，手动备份保留",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = schedule.deletePreviousAuto,
+                onCheckedChange = { checked ->
+                    onChange { it.copy(deletePreviousAuto = checked) }
+                }
             )
         }
+
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = passwordDraft,
+            onValueChange = { new ->
+                passwordDraft = new
+                onChange { it.copy(autoPassword = new) }
+            },
+            label = { Text("自动备份密钥（可选）", style = LiquidType.Caption) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            supportingText = {
+                Text("填入后自动备份将加密；留空则不加密", style = LiquidType.Caption)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = xsShape,
+            textStyle = LiquidType.Body,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = palette.brand,
+                cursorColor = palette.brand,
+                focusedLabelColor = palette.brand
+            )
+        )
     }
 }
 
@@ -279,6 +301,10 @@ private fun FrequencyOptions(
     }
 }
 
+/**
+ * 频次选择按钮：分类/选择类按钮一律方角（LiquidRadius.Xs），不用 CircleShape。
+ * 选中 = 品牌 14% 底 + 品牌描边 + 品牌字色 + 勾选图标；未选中透出卡片玻璃底。
+ */
 @Composable
 private fun FrequencyOptionCard(
     frequency: BackupFrequency,
@@ -286,44 +312,37 @@ private fun FrequencyOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = Corners.Sm
-    Card(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 58.dp),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.outline
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val shape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+    Box(
+        modifier = modifier
+            .heightIn(min = 58.dp)
+            .clip(shape)
+            .background(if (selected) palette.brand.copy(alpha = 0.14f) else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected) {
+                    palette.brand.copy(alpha = 0.55f)
+                } else {
+                    scheme.outlineVariant.copy(alpha = 0.55f)
+                },
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = frequency.label,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
+                style = LiquidType.ListTitle,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
+                color = if (selected) palette.brand else scheme.onSurface
             )
             if (selected) {
                 Spacer(Modifier.width(6.dp))
@@ -331,7 +350,7 @@ private fun FrequencyOptionCard(
                     imageVector = Icons.Default.Check,
                     contentDescription = "已选择",
                     modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    tint = palette.brand
                 )
             }
         }
@@ -345,7 +364,11 @@ private fun WeeklyDayOptions(
 ) {
     val weekLabels = listOf("日", "一", "二", "三", "四", "五", "六")
     Column {
-        Text("每周备份日", style = MaterialTheme.typography.labelMedium)
+        Text(
+            "每周备份日",
+            style = LiquidType.Chip,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -378,7 +401,11 @@ private fun MonthlyDayOptions(
     }
 
     Column {
-        Text("每月备份日", style = MaterialTheme.typography.labelMedium)
+        Text(
+            "每月备份日",
+            style = LiquidType.Chip,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(8.dp))
         LazyRow(
             state = listState,
@@ -398,12 +425,13 @@ private fun MonthlyDayOptions(
         Spacer(Modifier.height(6.dp))
         Text(
             "超过当月天数则按月末执行",
-            style = MaterialTheme.typography.labelSmall,
+            style = LiquidType.Caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
+/** 日期选择按钮：方角（LiquidRadius.Xs）+ 品牌 14% 选底色，数字用等宽数字。 */
 @Composable
 private fun DateOption(
     label: String,
@@ -411,43 +439,32 @@ private fun DateOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    Surface(
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val shape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+    Box(
         modifier = modifier
             .height(40.dp)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .background(if (selected) palette.brand.copy(alpha = 0.14f) else Color.Transparent)
             .border(
                 width = 1.dp,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.outline
+                    palette.brand.copy(alpha = 0.55f)
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    scheme.outlineVariant.copy(alpha = 0.55f)
                 },
                 shape = shape
-            ),
-        shape = shape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surface
-        }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
             )
-        }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = LiquidType.Chip.tabularNumbers(),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.brand else scheme.onSurface
+        )
     }
 }
