@@ -26,6 +26,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,8 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BouncyTabItem(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // 语义里用局部别名，避免 `selected = selected` 这种右侧重名歧义。
+    val isSelected = selected
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
@@ -62,11 +67,25 @@ fun BouncyTabItem(text: String, selected: Boolean, onClick: () -> Unit, modifier
 
     // 筛选胶囊：LiquidCard(Glass, Sm) 作外框（contentPadding 4.dp 贴边），
     // 内部选中块为品牌色 16% 底 + LiquidRadius.Xs 圆角的方形分段，不用 CircleShape。
+    //
+    // 交互语义：点击落在卡片自身（LiquidCard 的 onClick 置空），改由下面的 clickable 承担，
+    // 这样 role / selected / 点击动作在同一个语义节点上——读屏一次播报「全部，已选中，标签」，
+    // 而不是拆成两个可聚焦节点。pressScale 与 clickable 共用同一个 interactionSource，
+    // 按压动画照旧触发；indication 置空以保持纯色 Liquid 视觉（无波纹）。
     LiquidCard(
-        modifier = modifier.pressScale(interactionSource),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .semantics { this.selected = isSelected },
         material = LiquidMaterial.Glass,
         size = LiquidSize.Sm,
-        onClick = onClick,
+        onClick = null,
         interactionSource = interactionSource,
         isDark = isDark,
         contentPadding = 4.dp
@@ -309,5 +328,54 @@ private fun CycleBillActionPill(
             color = contentColor,
             maxLines = 1
         )
+    }
+}
+
+/**
+ * 列表页顶部的「回收站」入口（页面级常驻，不依赖设置面板）。
+ *
+ * 只做导航：把调用点给的 [onNavigateRecycleBin] 原样透传（导航图里就是
+ * `navController.navigateSingle("recycle_bin")`），不读写任何全局设置、不做持久化。
+ * 文案：回收站为空时「回收站」，有内容时「回收站 · N」；点击热区 ≥ 48dp，
+ * 语义角色 [Role.Button]，图标仅装饰（contentDescription 为 null，避免读屏重复播报）。
+ */
+@Composable
+fun CycleBillRecycleBinEntry(
+    recycleCount: Int,
+    onNavigateRecycleBin: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LiquidSpace.PagePadding)
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(LiquidRadius.Sm))
+                .background(scheme.onSurface.copy(alpha = 0.06f))
+                .clickable(role = Role.Button, onClick = onNavigateRecycleBin)
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (recycleCount > 0) "回收站 · $recycleCount" else "回收站",
+                    style = LiquidType.Chip,
+                    color = scheme.onSurface
+                )
+            }
+        }
     }
 }

@@ -63,6 +63,24 @@ data class RecycledCycleBill(
     val colorHex: Int? = null
 )
 
+/**
+ * 回收站恢复的结果。调用方据此区分「成功」「已恢复过」「ID 被占用」「回收记录不存在」，
+ * 从而给出明确提示，而不是把一切都吞成静默失败。
+ */
+enum class CycleBillRestoreResult {
+    /** 账单已写回、回收记录已删除（同一事务）。 */
+    RESTORED,
+
+    /** 回收记录已不存在但同 id 的账单存在：重复点击 / 上一次已成功，未产生第二条记录。 */
+    ALREADY_RESTORED,
+
+    /** 目标 id 已被其他账单占用：未覆盖、未删除回收记录。 */
+    ID_CONFLICT,
+
+    /** 回收记录与同 id 账单都不存在。 */
+    RECYCLE_NOT_FOUND,
+}
+
 @Dao
 interface CycleBillDao {
     // ── Queries ──
@@ -108,6 +126,51 @@ interface CycleBillDao {
 
     @Delete
     suspend fun deleteCycleBill(cycleBill: CycleBill)
+
+    /**
+     * 严格插入：主键冲突时抛 [android.database.sqlite.SQLiteConstraintException] 而不是 REPLACE 覆盖。
+     * 回收站恢复必须走这条路径，避免 id 撞车时静默顶掉其他账单。
+     */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCycleBillStrict(cycleBill: CycleBill): Long
+
+    /**
+     * 回收站恢复的原子实现：写回账单 + 删除回收记录在同一事务内完成。
+     *
+     * 语义约定：
+     * - 插入失败（含 id 冲突、约束失败、底层 IO 错误）会抛异常，整个事务回滚，
+     *   回收记录原样保留，调用方可以安全重试，不会产生半截数据。
+     * - 重复调用（回收记录已消失且同 id 账单存在）返回 [CycleBillRestoreResult.ALREADY_RESTORED]，
+     *   不会插入第二条记录。
+     * - 目标 id 已被其他账单占用时返回 [CycleBillRestoreResult.ID_CONFLICT]，
+     *   既不覆盖那条账单，也不删除回收记录。
+     */
+    @androidx.room.Transaction
+    suspend fun restoreRecycledCycleBill(restored: CycleBill): CycleBillRestoreResult {
+        val originalId = restored.id
+        check(originalId > 0L) { "恢复的账单必须带原始 id，实际为 ${restored.id}" }
+
+        val recycled = getRecycledById(originalId)
+        val occupying = getCycleBillById(originalId)
+
+        // 回收记录已不在：上一次恢复成功（或已被清空）。区分「已恢复」与「彻底不存在」。
+        if (recycled == null) {
+            return if (occupying != null) {
+                CycleBillRestoreResult.ALREADY_RESTORED
+            } else {
+                CycleBillRestoreResult.RECYCLE_NOT_FOUND
+            }
+        }
+
+        // 回收记录还在，但 id 已被别的账单占用：绝不覆盖，也不丢回收记录。
+        if (occupying != null) return CycleBillRestoreResult.ID_CONFLICT
+
+        // ABORT 语义：万一仍有并发写入撞上主键，这里抛异常并回滚整个事务，
+        // 回收记录随之保留，调用方重试即可。
+        insertCycleBillStrict(restored)
+        deleteRecycledCycleBill(originalId)
+        return CycleBillRestoreResult.RESTORED
+    }
 
     // ── Recycle ──
     @Insert(onConflict = OnConflictStrategy.REPLACE)

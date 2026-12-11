@@ -2,6 +2,7 @@ package com.inkqilin.ledger.data.repository
 
 import com.inkqilin.ledger.data.CycleBill
 import com.inkqilin.ledger.data.CycleBillDao
+import com.inkqilin.ledger.data.CycleBillRestoreResult
 import com.inkqilin.ledger.data.NotificationLog
 import com.inkqilin.ledger.data.NotificationLogDao
 import com.inkqilin.ledger.data.RecycledCycleBill
@@ -29,6 +30,19 @@ class CycleBillRepository(
     suspend fun clearAllRecycled() = dao.clearAllRecycled()
     suspend fun getRecycledById(id: Long): RecycledCycleBill? = dao.getRecycledById(id)
     suspend fun deleteRecycledCycleBill(originalId: Long) = dao.deleteRecycledCycleBill(originalId)
+
+    /**
+     * 回收站恢复：写回账单与删除回收记录在**同一个 Room 事务**里完成，
+     * 要么两者都成功，要么两者都不生效（异常向上抛，回收记录保持原样以便重试）。
+     *
+     * 通知**不在**这里重建：事务只负责落库。提醒属于「提交成功之后」的外设动作，
+     * 它失败（例如系统拒绝通知/闹钟）绝不能把已经提交的账单再回滚掉，也不该让恢复显示为失败。
+     *
+     * 返回值语义见 [CycleBillRestoreResult]：
+     * 重复调用不会插入第二条记录；id 被别的账单占用时既不覆盖也不删除回收记录。
+     */
+    suspend fun restoreRecycledCycleBill(restored: CycleBill): CycleBillRestoreResult =
+        dao.restoreRecycledCycleBill(restored)
 
     suspend fun updateLifecycleTracking(
         id: Long,

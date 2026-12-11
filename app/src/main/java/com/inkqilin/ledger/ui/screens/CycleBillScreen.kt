@@ -1,51 +1,31 @@
 package com.inkqilin.ledger.ui.screens
 
 import android.content.Context
-import android.Manifest
-import android.app.Activity
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.theme.LiquidColors
-import com.inkqilin.ledger.ui.theme.LiquidRadius
 import com.inkqilin.ledger.ui.theme.LiquidSpace
 import com.inkqilin.ledger.ui.theme.LiquidType
 import com.inkqilin.ledger.util.NotificationHelper
-import com.inkqilin.ledger.ui.screens.AppleDatePickerDialog
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,6 +111,13 @@ fun CycleBillScreen(
                 }
             }
             
+            // 回收站入口：页面级常驻按钮，直接复用导航图注入的 onNavigateRecycleBin，
+            // 不依赖未挂载的设置面板，也不引入任何全局设置/持久化状态。
+            CycleBillRecycleBinEntry(
+                recycleCount = recycledBills.size,
+                onNavigateRecycleBin = onNavigateRecycleBin
+            )
+
             AnimatedContent(
                 targetState = selectedFilter,
                 modifier = Modifier.weight(1f),

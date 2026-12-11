@@ -98,9 +98,18 @@ fun CycleBillSettingsPanel(
             }
             Spacer(Modifier.height(16.dp))
 
-            Button(onClick = onViewRecycleBin, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+            // 回收站入口（面板版）：与列表页 CycleBillRecycleBinEntry 同一图标；
+            // 文案保持设置项语气的「查看回收站」。行为仍是原样透传调用点的 onViewRecycleBin，
+            // 只把热区补到 48dp（原来仅 40dp 左右的按钮高度）。
+            Button(
+                onClick = onViewRecycleBin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("查看回收站")
             }
             Spacer(Modifier.height(16.dp))
