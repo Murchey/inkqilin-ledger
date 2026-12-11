@@ -90,6 +90,7 @@ fun LazyListScope.StatisticsBodyItems(
     appMode: com.inkqilin.ledger.util.AppMode,
     subFiltered: List<com.inkqilin.ledger.data.Transaction>,
     monthlyBudget: Double,
+    budgetExpense: Double,
 ) {
         item(key = "total_card") {
             Spacer(modifier = Modifier.height(24.dp))
@@ -364,7 +365,8 @@ fun LazyListScope.StatisticsBodyItems(
                         income = subFiltered.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
                         expense = subFiltered.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
                         transactions = subFiltered,
-                        monthlyBudget = monthlyBudget
+                        monthlyBudget = monthlyBudget,
+                        budgetExpense = budgetExpense
                     )
                 }
             }

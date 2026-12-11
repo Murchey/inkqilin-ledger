@@ -50,14 +50,15 @@ internal fun FinancialScoreCard(
     income: Double,
     expense: Double,
     transactions: List<Transaction>,
-    monthlyBudget: Double
+    monthlyBudget: Double,
+    budgetExpense: Double
 ) {
     var expanded by remember { mutableStateOf(false) }
     val shape = com.inkqilin.ledger.ui.theme.Corners.Lg
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val savingsRate = if (income > 0) ((income - expense) / income * 100).coerceIn(0.0, 100.0) else 0.0
-    val budgetUsage = if (monthlyBudget > 0) (expense / monthlyBudget * 100).coerceIn(0.0, 200.0) else -1.0
+    val budgetUsage = if (monthlyBudget > 0) (budgetExpense / monthlyBudget * 100).coerceIn(0.0, 200.0) else -1.0
     val categoryCount = transactions.filter { it.type == TransactionType.EXPENSE }.map { it.category }.distinct().size
     val avgDailyExpense = if (transactions.isNotEmpty()) {
         val days = transactions.map {
