@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,11 +21,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,6 +39,13 @@ import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.data.UserAsset
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.*
@@ -57,23 +62,25 @@ internal fun FlowItem(
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val isIncrease = flow.flowType == AssetFlowType.INCREASE
+    // Liquid Ink 视觉层：颜色取自 palette / colorScheme，不写死 hex；业务与回调完全不动。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    // 语义色：调增 / 调减 / 重估分别沿用收入 / 支出 / 品牌的语义，不做纯装饰性换色
     val iconColor = when (flow.flowType) {
-        AssetFlowType.INCREASE -> ComposeColor(0xFF4CAF50)
-        AssetFlowType.DECREASE -> ComposeColor(0xFFF44336)
-        AssetFlowType.REVALUATION -> ComposeColor(0xFF2196F3)
+        AssetFlowType.INCREASE -> palette.income
+        AssetFlowType.DECREASE -> palette.expense
+        AssetFlowType.REVALUATION -> palette.brand
     }
 
-    Card(
+    LiquidCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        )
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -91,32 +98,33 @@ internal fun FlowItem(
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        flow.flowType.label,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        text = flow.flowType.label,
+                        style = LiquidType.ListTitle,
+                        color = scheme.onSurface
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        dateFormat.format(Date(flow.date)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                        text = dateFormat.format(Date(flow.date)),
+                        style = LiquidType.Caption.tabularNumbers(),
+                        color = scheme.onSurfaceVariant
                     )
                 }
                 if (flow.note.isNotBlank()) {
                     Text(
-                        flow.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        text = flow.note,
+                        style = LiquidType.Caption,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 val prefix = when (flow.flowType) {
@@ -125,16 +133,14 @@ internal fun FlowItem(
                     AssetFlowType.REVALUATION -> "±"
                 }
                 Text(
-                    "$prefix $symbol ${amountFormat.format(abs(flow.amount))}",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
+                    text = "$prefix $symbol ${amountFormat.format(abs(flow.amount))}",
+                    style = LiquidType.CardTitle.tabularNumbers(),
                     color = iconColor
                 )
                 Text(
-                    "余额 $symbol ${amountFormat.format(flow.newValue)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                    text = "余额 $symbol ${amountFormat.format(flow.newValue)}",
+                    style = LiquidType.Caption.tabularNumbers(),
+                    color = scheme.onSurfaceVariant
                 )
             }
 
@@ -143,7 +149,7 @@ internal fun FlowItem(
                     Icons.Default.Edit,
                     contentDescription = "编辑",
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                    tint = scheme.onSurfaceVariant
                 )
             }
 
@@ -152,7 +158,7 @@ internal fun FlowItem(
                     Icons.Default.Delete,
                     contentDescription = "删除",
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                    tint = scheme.error
                 )
             }
         }

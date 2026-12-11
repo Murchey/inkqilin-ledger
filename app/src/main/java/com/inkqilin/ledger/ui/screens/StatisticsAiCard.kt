@@ -52,6 +52,9 @@ import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
@@ -67,29 +70,30 @@ internal fun AiFinancialScoreCard(
     isFailed: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val shape = com.inkqilin.ledger.ui.theme.Corners.Lg
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
 
     val score = result?.score ?: 60
     val scoreLabel = result?.scoreLabel ?: "未知"
     val scoreExplanation = result?.scoreExplanation ?: ""
+    // 语义色走 palette：高分为正向（income）、中段警示（warn）、低分为负向（expense）
     val scoreColor = when {
-        score >= 80 -> Color(0xFF34C759)
-        score >= 60 -> Color(0xFFFF9F0A)
-        else -> Color(0xFFFF3B30)
+        score >= 80 -> palette.income
+        score >= 60 -> palette.warn
+        else -> palette.expense
     }
 
-    Card(
+    // 卡片容器统一走 LiquidCard(Glass, Md)：材质 / 圆角 / 内边距全部由组件内部决定
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .frostedGlass(shape, isDark)
-            .clickable { expanded = !expanded },
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .padding(horizontal = LiquidSpace.PagePadding),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark,
+        onClick = { expanded = !expanded }
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -99,14 +103,13 @@ internal fun AiFinancialScoreCard(
                     Icon(
                         Icons.Default.Star,
                         contentDescription = null,
-                        tint = if (isFailed) Color(0xFFFF3B30) else scoreColor,
+                        tint = if (isFailed) palette.expense else scoreColor,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "财务评分",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = LiquidType.CardTitle,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (isFailed) {
@@ -114,7 +117,7 @@ internal fun AiFinancialScoreCard(
                         Icon(
                             Icons.Default.Warning,
                             contentDescription = "分析失败",
-                            tint = Color(0xFFFF3B30),
+                            tint = palette.expense,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -123,19 +126,18 @@ internal fun AiFinancialScoreCard(
                     if (!isFailed) {
                         Text(
                             text = scoreLabel,
-                            fontSize = 12.sp,
+                            style = LiquidType.Caption,
                             color = scoreColor
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "$score",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = LiquidType.DisplayM.tabularNumbers(),
                             color = scoreColor
                         )
                         Text(
                             text = "/100",
-                            fontSize = 12.sp,
+                            style = LiquidType.Caption.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -152,14 +154,14 @@ internal fun AiFinancialScoreCard(
             if (isFailed) {
                 Text(
                     text = "AI 分析暂不可用，请检查 API 配置或点击刷新按钮重试",
-                    fontSize = 11.sp,
+                    style = LiquidType.Caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 4.dp)
                 )
             } else {
                 Text(
                     text = scoreExplanation.ifBlank { "AI 智能分析生成的财务评分" },
-                    fontSize = 11.sp,
+                    style = LiquidType.Caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 4.dp)
                 )
@@ -171,13 +173,13 @@ internal fun AiFinancialScoreCard(
                     if (isFailed) {
                         Text(
                             text = "请在设置中配置 AI API，或点击首页刷新按钮重试",
-                            fontSize = 13.sp,
+                            style = LiquidType.Body,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Text(
                             text = "本评分由 AI 根据您的账单数据综合分析生成",
-                            fontSize = 13.sp,
+                            style = LiquidType.Body,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

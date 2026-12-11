@@ -51,6 +51,9 @@ import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
@@ -74,19 +77,19 @@ fun LazyListScope.StatisticsAssetSummaryItem(
 ) {
             item(key = "asset_summary") {
                 Spacer(modifier = Modifier.height(16.dp))
-                val shape = com.inkqilin.ledger.ui.theme.Corners.Lg
                 val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                Card(
+                val palette = LiquidColors.of(isDark)
+                // 卡片容器统一走 LiquidCard(Glass, Md)：材质 / 圆角 / 内边距全部由组件内部决定
+                LiquidCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .frostedGlass(shape, isDark)
-                        .clickable { onNavigateAssets() },
-                    shape = shape,
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        .padding(horizontal = LiquidSpace.PagePadding),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Md,
+                    isDark = isDark,
+                    onClick = { onNavigateAssets() }
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -94,28 +97,27 @@ fun LazyListScope.StatisticsAssetSummaryItem(
                         ) {
                             Text(
                                 text = "资产统计",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = LiquidType.CardTitle,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "共 ${allUserAssets.size} 项",
-                                fontSize = 12.sp,
+                                style = LiquidType.Caption.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         // 期间增值/贬值总和（大字显示）
                         val changePrefix = if (assetValueChange >= 0) "+" else ""
+                        // 语义色走 palette 的 income / expense，持平用 onSurface
                         val changeColor = when {
-                            assetValueChange > 0 -> Color(0xFF4CAF50)
-                            assetValueChange < 0 -> Color(0xFFF44336)
+                            assetValueChange > 0 -> palette.income
+                            assetValueChange < 0 -> palette.expense
                             else -> MaterialTheme.colorScheme.onSurface
                         }
                         Text(
                             text = "${changePrefix}¥${String.format("%,.2f", assetValueChange)}",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = LiquidType.DisplayM.tabularNumbers(),
                             color = changeColor
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -128,13 +130,12 @@ fun LazyListScope.StatisticsAssetSummaryItem(
                             val percentPrefix = if (assetChangePercent >= 0) "+" else ""
                             Text(
                                 text = "${percentPrefix}${String.format("%.1f", assetChangePercent)}%",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = LiquidType.ListTitle.tabularNumbers(),
                                 color = changeColor.copy(alpha = 0.8f)
                             )
                             Text(
                                 text = "¥${String.format("%,.2f", assetPeriodEndValue)}",
-                                fontSize = 13.sp,
+                                style = LiquidType.ListTitle.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -180,7 +181,7 @@ fun LazyListScope.StatisticsAssetSummaryItem(
                             ) {
                                 Text(
                                     text = type.label,
-                                    fontSize = 13.sp,
+                                    style = LiquidType.ListTitle,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,22 +189,21 @@ fun LazyListScope.StatisticsAssetSummaryItem(
                                     val prefix = if (typeChange >= 0) "+" else ""
                                     Text(
                                         text = "${prefix}¥${String.format("%,.0f", typeChange)}",
-                                        fontSize = 12.sp,
-                                        color = if (typeChange > 0) Color(0xFF4CAF50)
-                                                else if (typeChange < 0) Color(0xFFF44336)
+                                        style = LiquidType.Caption.tabularNumbers(),
+                                        color = if (typeChange > 0) palette.income
+                                                else if (typeChange < 0) palette.expense
                                                 else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "¥${String.format("%,.0f", typeTotal)}",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        style = LiquidType.ListTitle.tabularNumbers(),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "${String.format("%.1f", percent)}%",
-                                        fontSize = 12.sp,
+                                        style = LiquidType.Caption.tabularNumbers(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

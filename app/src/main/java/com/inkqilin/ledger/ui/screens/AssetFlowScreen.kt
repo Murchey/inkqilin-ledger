@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,10 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,6 +40,13 @@ import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.data.UserAsset
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.*
@@ -73,44 +79,54 @@ internal fun AssetFlowScreen(
         }
     }
 
+    // Liquid Ink 视觉层：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只做内容层；
+    // 颜色一律走 palette / colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
+    // 查询、合计（netChange）、回调与对话框逻辑完全保持不变。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    // 导航栏安全区只在这里算一次：本页不挂底栏，Scaffold 也没有把底部 inset 下发给页面，
+    // 所以列表尾部要自己补上手势导航条的高度。
+    val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 列表尾部留白 = 安全区 + FAB 高度(56dp) + 16dp 间隔。
+    // 旧的固定 88dp 是给底栏 dock 让位的补偿，本页是资产管理二级页、底栏已隐藏，这笔补偿去掉；
+    // 这里只保留 FAB 自身的悬浮高度，避免最后一条的编辑/删除按钮被 FAB 压住。
+    val flowListBottomPadding = safeAreaBottom + 72.dp
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 资产信息卡片
-            Card(
+            // 资产信息卡片：主卡用 Hero（实色底 + 均匀 1dp 中性细边）
+            LiquidCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                    .padding(horizontal = LiquidSpace.PagePadding, vertical = LiquidSpace.CardGap),
+                material = LiquidMaterial.Hero,
+                size = LiquidSize.Lg,
+                isDark = isDark
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            currentAsset.name,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = currentAsset.name,
+                            style = LiquidType.CardTitle,
+                            color = scheme.onSurface
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            currentAsset.type.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = currentAsset.type.label,
+                            style = LiquidType.Caption,
+                            color = scheme.onSurfaceVariant
                         )
                     }
+                    Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
                     Text(
-                        "${currencySymbolOf(currentAsset.currency, currencyList)} ${amountFormat.format(currentAsset.currentValue)}",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "${currencySymbolOf(currentAsset.currency, currencyList)} ${amountFormat.format(currentAsset.currentValue)}",
+                        // 与改动前 headlineSmall(24sp) 同一量级，避免大额金额把名称挤没
+                        style = LiquidType.ScreenTitle.tabularNumbers(),
+                        color = scheme.onSurface
                     )
                 }
             }
@@ -122,41 +138,45 @@ internal fun AssetFlowScreen(
                 trendValues = flows.sortedBy { it.date }.map { it.newValue },
                 symbol = currencySymbolOf(currentAsset.currency, currencyList)
             )
+            // 汇总卡与下方列表之间的分区间隔（spec：cardGap）
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
             if (flows.isEmpty()) {
+                // 空态：与设置页 / 回收站同一套模板（38dp 品牌图标容器 + 两行文案）
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(LiquidSpace.PagePadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.DateRange,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        SettingsLeadingIcon(Icons.Default.DateRange)
+                        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
                         Text(
-                            "暂无流转记录",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            text = "暂无流转记录",
+                            style = LiquidType.CardTitle,
+                            color = scheme.onSurface
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "记录资产的每次价值变动",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                            text = "记录资产的每次价值变动",
+                            style = LiquidType.Caption,
+                            color = scheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
+                // 本页由资产管理二级页打开，主界面底栏此时已隐藏（showBottomBar 仅在 main 路由显示），
+                // 因此不再保留旧的固定 88dp dock 补偿；底部只留 FAB 悬浮高度 + 系统导航栏安全区。
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 16.dp, end = 16.dp, top = 0.dp, bottom = 88.dp
+                        start = LiquidSpace.PagePadding,
+                        end = LiquidSpace.PagePadding,
+                        top = 0.dp,
+                        bottom = flowListBottomPadding
                     ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
                 ) {
                     items(flows, key = { it.id }) { flow ->
                         FlowItem(
@@ -170,14 +190,17 @@ internal fun AssetFlowScreen(
             }
         }
 
-        // FAB
+        // 主操作：品牌实色 FAB（保留原生按压与无障碍角色，仅换配色为 palette.brand）
+        // 本页隐藏底栏，不需要再叠 dock 高度；FAB 自身按 navigationBarsPadding 抬起，
+        // 与列表尾部的 flowListBottomPadding 各管一处，互不重复计数。
         FloatingActionButton(
             onClick = { showAddFlowDialog = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary
+            containerColor = palette.brand,
+            contentColor = palette.onBrand
         ) {
             Icon(Icons.Default.Add, contentDescription = "添加流转记录")
         }

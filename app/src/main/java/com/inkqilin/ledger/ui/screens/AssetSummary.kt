@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +41,13 @@ import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.data.UserAsset
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.*
@@ -56,32 +63,44 @@ internal fun AssetSummaryCard(
     trendValues: List<Double>,
     symbol: String = "¥"
 ) {
+    // Liquid Ink 视觉层：只换呈现。入参、计算口径与调用方完全不变。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    // 涨跌语义色取自 palette（收入 / 支出），持平时用中性色
     val changeColor = when {
-        netChange > 0 -> ComposeColor(0xFF34C759)
-        netChange < 0 -> ComposeColor(0xFFFF3B30)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        netChange > 0 -> palette.income
+        netChange < 0 -> palette.expense
+        else -> scheme.onSurfaceVariant
     }
-    Card(
+    LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .padding(horizontal = LiquidSpace.PagePadding),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SummaryMetric("当前估值", "$symbol ${amountFormat.format(currentValue)}", MaterialTheme.colorScheme.onSurface)
-                SummaryMetric("累计变化", "${if (netChange >= 0) "+" else ""}$symbol ${amountFormat.format(netChange)}", changeColor)
-                SummaryMetric("流转次数", "$flowCount 次", MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (trendValues.size >= 2) {
-                Spacer(modifier = Modifier.height(16.dp))
-                AssetTrendChart(values = trendValues, lineColor = changeColor)
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SummaryMetric("当前估值", "$symbol ${amountFormat.format(currentValue)}", scheme.onSurface)
+            SummaryMetric("累计变化", "${if (netChange >= 0) "+" else ""}$symbol ${amountFormat.format(netChange)}", changeColor)
+            SummaryMetric("流转次数", "$flowCount 次", scheme.onSurfaceVariant)
+        }
+        if (trendValues.size >= 2) {
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+            // 卡内分隔线：onSurface 8%，与资产总览卡同一规格
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(scheme.onSurface.copy(alpha = 0.08f))
+            )
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+            AssetTrendChart(values = trendValues, lineColor = changeColor)
         }
     }
 }
@@ -89,9 +108,18 @@ internal fun AssetSummaryCard(
 @Composable
 internal fun SummaryMetric(label: String, value: String, valueColor: ComposeColor) {
     Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = label,
+            style = LiquidType.Caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = valueColor)
+        Text(
+            text = value,
+            style = LiquidType.CardTitle.tabularNumbers(),
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor
+        )
     }
 }
 
