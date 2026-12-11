@@ -64,6 +64,10 @@
 
 针对年度统计排行计数与趋势缓存键的修复，使用同一 Redmi、同一 538 条账本、同一年度筛选、同一滑动脚本，A-B-B-A 四次对照。两次改动前 jank 5.65%、37.69%；两次改动后 37.35%、5.22%。A/B 顺序互换后均出现一次高、一次低卡顿，显示测试噪声大，**不能判断卡顿率改善或恶化**。改动移除了每个分类行各自遍历全量交易的 count（复杂度由 O(C×N) 降为 O(N+C)），并补上实际读取的 effectiveCurrencyCode 缓存键，保留此正确性/复杂度修复。滚动性能效果需更稳定的 Perfetto / Macrobenchmark 测量，不在此声称通过。原始帧日志保存在 ignored 私有目录 developDocs/PRIVATEFILES/perf-r27。
 
+进一步核对四次样本：两次高 jank 的 Slow issue draw commands 为 212、213 次，低 jank 样本为 2、0 次；Slow UI thread 为 35–41 次。测试机查询时活动模式为 90Hz，但未记录四次采样各自的活动模式，无法用当前查询证明历史帧率一致。此相关性不足以确定 GPU、系统节奏或应用哪一层为根因。
+
+新增两条 atrace（gfx/view/sched/freq/idle/input）实机年度统计滚动观察。其 gfxinfo jank 分别为 6.33%、7.14%；应用 Choreographer#doFrame P95 为 7.92、8.46ms，Record View#draw P95 为 2.53、2.78ms，eglSwapBuffers P95 为 1.70、1.67ms。跟踪未复现约37%的高 jank 状态，因此仍不能证明补丁性能收益，亦不能排除偶发长帧。atrace 切片与 gfxinfo 最后帧缓冲为不同窗口，不能直接互相替代。原始 trace 仅保存在 Git 忽略的私有目录，报告不包含账单内容。
+
 ## 待处理
 
 - [x] Pixel 6 模拟器暗色冒烟检查覆盖分期、定投、数学原理、关键词管理入口、本地备份历史和未配置 COS 的云备份页面。分期默认结果为 ¥416.67，定投默认结果为 ¥16.39 万。
