@@ -1,44 +1,59 @@
 package com.inkqilin.ledger.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.inkqilin.ledger.ui.component.LiquidCard
+import com.inkqilin.ledger.ui.component.LiquidMaterial
+import com.inkqilin.ledger.ui.component.LiquidSize
+import com.inkqilin.ledger.ui.theme.LiquidColors
+import com.inkqilin.ledger.ui.theme.LiquidRadius
+import com.inkqilin.ledger.ui.theme.LiquidSpace
+import com.inkqilin.ledger.ui.theme.LiquidType
+import com.inkqilin.ledger.ui.theme.tabularNumbers
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlinx.coroutines.delay
-import kotlin.math.pow
-import kotlin.math.roundToInt
 
 @Composable
 fun InstallmentScreen() {
@@ -99,93 +114,107 @@ fun InstallmentScreen() {
         feeText,
         feeMode
     ) { delay(150); calc() }
+
+    // Liquid Ink 视觉（spec 2026-12-10 覆盖）：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只透出、不铺底。
+    // 纯色实心卡 + 1dp 细边、16dp 页边距、12dp 卡间距，字阶一律 LiquidType，金额等宽数字。
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val fieldShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent,
+        focusedBorderColor = palette.brand,
+        unfocusedBorderColor = scheme.outlineVariant,
+        cursorColor = palette.brand
+    )
+    val numericInput = LiquidType.ListTitle.tabularNumbers()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(LiquidSpace.PagePadding),
+        verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
-        Card(
+        LiquidCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.ShoppingCart,
-                        null,
-                        tint = Color(0xFF9C27B0),
-                        modifier = Modifier.size(22.dp)
-                    ); Spacer(Modifier.width(8.dp)); Text(
-                    "分期信息",
-                    fontWeight = FontWeight.SemiBold
-                )
+                    // 38dp 圆形容器 + 品牌 14% 底 + 品牌 tint（与设置页 / 复利页同一规格）
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingCart,
+                            contentDescription = null,
+                            tint = palette.brand,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(LiquidSpace.CardGap))
+                    Text("分期信息", style = LiquidType.CardTitle, color = scheme.onSurface)
                 }
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
                     label = { Text("分期总金额") },
-                    leadingIcon = {
-                        Text(
-                            "¥",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    },
+                    leadingIcon = { Text("¥", style = LiquidType.ListTitle, color = palette.brand) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = fieldShape,
+                    textStyle = numericInput,
+                    colors = fieldColors
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "分期期数"
-                    ); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        3,
-                        6,
-                        12,
-                        24
-                    ).forEach { v ->
-                        val sel = periods == v; Surface(
-                        onClick = { periods = v },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (sel) Color(0xFF9C27B0) else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            v.toString() + "期",
-                            modifier = Modifier.padding(
-                                horizontal = 16.dp,
-                                vertical = 8.dp
-                            ),
-                            fontSize = 13.sp,
-                            color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Text("分期期数", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(3, 6, 12, 24).forEach { v ->
+                            val sel = periods == v
+                            // 选择类按钮：方形 radiusXs；选中走品牌实色 + onBrand 文字，未选中中性底 + 细边。
+                            Surface(
+                                onClick = { periods = v },
+                                shape = fieldShape,
+                                color = if (sel) palette.brand else scheme.onSurface.copy(alpha = 0.06f),
+                                contentColor = if (sel) palette.onBrand else scheme.onSurfaceVariant,
+                                border = if (sel) null else BorderStroke(1.dp, palette.borderThin)
+                            ) {
+                                Text(
+                                    v.toString() + "期",
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    style = LiquidType.ListTitle
+                                )
+                            }
+                        }
                     }
-                    }
-                }
                 }
                 OutlinedTextField(
                     value = monthlyText,
                     onValueChange = { monthlyText = it },
                     label = { Text("每期还款额（必填）") },
-                    leadingIcon = {
-                        Text(
-                            "¥",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFFFF6D00)
-                        )
-                    },
+                    leadingIcon = { Text("¥", style = LiquidType.ListTitle, color = palette.warn) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = fieldShape,
+                    textStyle = numericInput,
+                    colors = fieldColors
                 )
-                TextButton(onClick = {
-                    showAdvanced = !showAdvanced
-                }) { Text(if (showAdvanced) "收起高级选项" else "高级选项：手续费") }
+                TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                    Text(
+                        if (showAdvanced) "收起高级选项" else "高级选项：手续费",
+                        style = LiquidType.Chip,
+                        color = palette.brand
+                    )
+                }
                 if (showAdvanced) {
                     OutlinedTextField(
                         value = feeText,
@@ -193,49 +222,61 @@ fun InstallmentScreen() {
                         label = { Text("手续费/服务费") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = fieldShape,
+                        textStyle = numericInput,
+                        colors = fieldColors
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            0 to "每期收取",
-                            1 to "一次性收取"
-                        ).forEach { (v, l) ->
-                            val sel = feeMode == v; Surface(
-                            onClick = { feeMode = v },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (sel) Color(0xFF9C27B0) else MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                l,
-                                modifier = Modifier.padding(
-                                    horizontal = 12.dp,
-                                    vertical = 6.dp
-                                ),
-                                fontSize = 12.sp,
-                                color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        listOf(0 to "每期收取", 1 to "一次性收取").forEach { (v, l) ->
+                            val sel = feeMode == v
+                            Surface(
+                                onClick = { feeMode = v },
+                                shape = fieldShape,
+                                color = if (sel) palette.brand else scheme.onSurface.copy(alpha = 0.06f),
+                                contentColor = if (sel) palette.onBrand else scheme.onSurfaceVariant,
+                                border = if (sel) null else BorderStroke(1.dp, palette.borderThin)
+                            ) {
+                                Text(
+                                    l,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    style = LiquidType.Caption
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+
         if (errorMsg != null) {
-            Card(
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.error.copy(
-                        alpha = 0.08f
-                    )
-                )
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark
             ) {
-                Text(
-                    errorMsg!!,
-                    modifier = Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(color = scheme.error.copy(alpha = 0.14f), shape = CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = scheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(LiquidSpace.CardGap))
+                    Text(
+                        errorMsg!!,
+                        style = LiquidType.Body.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.error
+                    )
+                }
             }
         } else if (resultAPR != null) {
             val ir =
@@ -246,120 +287,87 @@ fun InstallmentScreen() {
                     1,
                     RoundingMode.HALF_UP
                 ) else BigDecimal.ZERO
-            Card(
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFFF6D00).copy(alpha = 0.08f)
-                )
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Lg,
+                isDark = isDark
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("真实年化利率", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
                     Text(
-                        "真实年化利率",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    ); Text(
-                    resultAPR!!.toPlainString() + "%",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFF6D00)
-                )
-                    HorizontalDivider(); Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("总利息"); Text(
-                        "¥" + resultTotalInterest!!.toPlainString(),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold
+                        resultAPR!!.toPlainString() + "%",
+                        style = LiquidType.DisplayM.tabularNumbers(),
+                        color = palette.warn
                     )
-                    }; Column(horizontalAlignment = Alignment.End) {
-                    Text("利息占比"); Text(
-                    ir.toPlainString() + "%",
-                    fontWeight = FontWeight.SemiBold
-                )
-                }
-                }
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    InstallmentRow(
+                        "总利息",
+                        "¥" + resultTotalInterest!!.toPlainString(),
+                        palette.expense
+                    )
+                    InstallmentRow("利息占比", ir.toPlainString() + "%")
                 }
             }
         } else if (resultMonthly != null) {
-            Card(
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF9C27B0).copy(alpha = 0.08f)
-                )
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Lg,
+                isDark = isDark
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutputRow(
-                        "每期还款",
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("每期还款", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+                    Text(
                         "¥" + resultMonthly!!.toPlainString(),
-                        isHighlight = true
-                    ); HorizontalDivider(); OutputRow(
-                    "还款总额",
-                    "¥" + resultTotal!!.toPlainString()
-                ); OutputRow(
-                    "总利息",
-                    "¥" + resultTotalInterest!!.toPlainString()
-                )
+                        style = LiquidType.DisplayM.tabularNumbers(),
+                        color = palette.brand
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    InstallmentRow("还款总额", "¥" + resultTotal!!.toPlainString())
+                    InstallmentRow("总利息", "¥" + resultTotalInterest!!.toPlainString())
                 }
             }
         }
+
         if (resultMonthly != null && errorMsg == null) {
-            Card(
+            LiquidCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                material = LiquidMaterial.Glass,
+                size = LiquidSize.Sm,
+                isDark = isDark
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("每月还款"); Text(
-                        "¥" + resultMonthly!!.toPlainString(),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("还款期数"); Text(
-                        periods.toString() + "期",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("到期总还款"); Text(
-                        "¥" + resultTotal!!.toPlainString(),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InstallmentRow("每月还款", "¥" + resultMonthly!!.toPlainString())
+                    InstallmentRow("还款期数", periods.toString() + "期")
+                    InstallmentRow("到期总还款", "¥" + resultTotal!!.toPlainString())
                 }
             }
         }
+
         Text(
             "提示：输入每期还款额可反推真实年化利率",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            style = LiquidType.Caption,
+            color = scheme.onSurfaceVariant.copy(alpha = 0.8f),
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
 
         // 底部导航栏留白
         Spacer(modifier = Modifier.height(76.dp))
+    }
+}
+
+/** 结果行：标签用中性色，数值等宽数字 + 半粗（spec §3 金额一律 tabular numbers）。 */
+@Composable
+private fun InstallmentRow(label: String, value: String, color: Color = Color.Unspecified) {
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = LiquidType.Body, color = scheme.onSurfaceVariant)
+        Text(
+            value,
+            style = LiquidType.Body.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
+            color = if (color != Color.Unspecified) color else scheme.onSurface
+        )
     }
 }
 
@@ -403,4 +411,3 @@ fun aprFunc(
         .divide(pw.subtract(BigDecimal.ONE), 10, RoundingMode.HALF_UP)
         .subtract(M)
 }
-

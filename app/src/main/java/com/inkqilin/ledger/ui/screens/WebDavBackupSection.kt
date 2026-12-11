@@ -5,6 +5,12 @@ import androidx.compose.runtime.Composable
 import com.inkqilin.ledger.util.WebDavConfig
 import com.inkqilin.ledger.util.WebDavObjectMeta
 
+/**
+ * WebDAV 备份分区：与 COS 分区共用 [CloudBackupDisplaySection] 版式，
+ * 只替换副标题（endpoint / prefix 展示保持不变）与文件描述映射。
+ *
+ * 配置、回调与启用条件均未改动：未配置时主操作仍是「配置云备份」→ [onConfigure]。
+ */
 @Composable
 internal fun ColumnScope.WebDavBackupSection(
     config: WebDavConfig,
