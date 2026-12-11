@@ -167,14 +167,12 @@ internal fun <T> ColumnScope.CloudBackupDisplaySection(
             text = "还没有云备份，点「立即云备份」创建第一份。",
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 360.dp)
                 .weight(1f)
         )
     } else {
         LiquidCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 360.dp)
                 .weight(1f),
             material = LiquidMaterial.Glass,
             size = LiquidSize.Sm,

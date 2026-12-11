@@ -146,14 +146,12 @@ internal fun ColumnScope.LocalBackupSection(
             text = "还没有本地备份，点「立即本地备份」创建。",
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 360.dp)
                 .weight(1f)
         )
     } else {
         LiquidCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 360.dp)
                 .weight(1f),
             material = LiquidMaterial.Glass,
             size = LiquidSize.Sm,

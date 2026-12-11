@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.inkqilin.ledger.ui.screens
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -283,6 +285,7 @@ fun CloudBackupScreen(
             .fillMaxSize()
             .padding(horizontal = LiquidSpace.PagePadding)
             .padding(top = 8.dp, bottom = LiquidSpace.PagePadding)
+            .navigationBarsPadding()
     ) {
         // 本地 / 云端分段控件：Glass 外框 + 4dp 内边距，选中块为品牌 16% 方角底（不用圆形）
         BackupSegmentedControl(
