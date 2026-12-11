@@ -82,7 +82,8 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <Space
+        <TextView
+            android:importantForAccessibility="no"
             android:layout_width="8dp"
             android:layout_height="0dp" />
 
@@ -130,7 +131,8 @@
             android:textColor="#FF8E8E93"
             android:textSize="10sp" />
 
-        <Space
+        <TextView
+            android:importantForAccessibility="no"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:layout_weight="1" />
@@ -155,7 +157,8 @@
         android:progress="0"
         android:progressDrawable="@drawable/widget_budget_progress" />
 
-    <View
+    <TextView
+        android:importantForAccessibility="no"
         android:id="@+id/ov_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
@@ -270,7 +273,8 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <View
+    <TextView
+        android:importantForAccessibility="no"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_weight="1" />
