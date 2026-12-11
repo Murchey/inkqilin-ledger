@@ -24,6 +24,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.luminance
@@ -85,16 +87,18 @@ fun CycleBillScreen(
     // Remove infinite loop - lifecycle updates handled by Worker/CycleBillWorker
 
     Scaffold(
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             // 与首页、资产页统一的品牌实色药丸
             val fabShape = remember { RoundedCornerShape(26.dp) }
             Row(
                 modifier = Modifier
+                    .navigationBarsPadding()
                     .size(width = 128.dp, height = 52.dp)
                     .clip(fabShape)
                     .background(palette.brand)
-                    .clickable(onClick = onNavigateAddBill),
+                    .clickable(role = Role.Button, onClick = onNavigateAddBill),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {

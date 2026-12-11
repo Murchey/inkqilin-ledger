@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -175,7 +176,7 @@ fun RecycleBinScreen(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(LiquidRadius.Xs))
                                         .background(palette.brand.copy(alpha = 0.14f))
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             scope.launch {
                                                 try {
                                                     cycleBillDao.deleteRecycledCycleBill(recycled.originalId)
@@ -190,6 +191,7 @@ fun RecycleBinScreen(
                                                 } catch (e: Exception) {}
                                             }
                                         }
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {

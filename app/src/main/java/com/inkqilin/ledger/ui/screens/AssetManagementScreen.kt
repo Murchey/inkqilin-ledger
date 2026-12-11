@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
@@ -488,7 +489,7 @@ fun AssetManagementScreen(
                 .size(128.dp, 52.dp)
                 .clip(fabShape)
                 .background(fabPalette.brand)
-                .clickable { showAddDialog = true },
+                .clickable(role = Role.Button) { showAddDialog = true },
             contentAlignment = Alignment.Center
         ) {
             Row(
