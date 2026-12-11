@@ -228,41 +228,43 @@ fun HomeScreen(
 
     // 骨架阶段只保留轻量占位数据，避免首帧在主线程聚合全量账单。
     val startupLoading = showStartupSkeleton || !dataLoaded
-    var homeData by remember { mutableStateOf(HomeData()) }
+    // 首帧就先给出 7 个日期刻度：空账本时后台计算虽然瞬时完成，
+    // 但直接 HomeData() 会先渲染一行空白再补上标签，出现可见的闪断。
+    var homeData by remember {
+        mutableStateOf(HomeData(recentDays = BuildRecentExpenseTrend(emptyList(), budgetCurrencyCode)))
+    }
     // 预算支出单独保存，但和首页汇总在同一次后台计算里产出，避免首帧出现“预算已设置、支出却是 0”的假进度。
     var budgetExpense by remember { mutableStateOf(0.0) }
 
     // 首页汇总可能遍历全部账单，放到 Default 避免阻塞 Compose 主线程。
     // 计算期间保留上一份结果，只有首次无结果时才显示骨架。
+    // 空账本也走同一条计算路径：近 7 日趋势必须始终产出 7 个日期刻度，
+    // 否则趋势卡在空账本下连“七天标签”都不显示。
     LaunchedEffect(allTransactions, selectedYearMonth, startupLoading, budgetMonth, budgetCurrencyCode) {
         if (!startupLoading) {
-            if (allTransactions.isEmpty()) {
-                homeData = HomeData(isLoaded = true)
-                budgetExpense = 0.0
-            } else {
-                val snapshot = withContext(Dispatchers.Default) {
-                    val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
-                    val recentDays = BuildRecentExpenseTrend(allTransactions)
-                    val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth)
-                    val currencySummaries = BuildCurrencySummaries(periodSummary.transactions)
-                    // 预算固定按当前自然月 + 默认资产币种汇总，不复用所选月份/全部币种的合计。
-                    val currentMonthBudgetExpense = BuildBudgetMonthExpense(
-                        allTransactions,
-                        budgetMonth.year,
-                        budgetMonth.monthIndex,
-                        budgetCurrencyCode
-                    )
-                    HomeData(
-                        periodSummary = periodSummary,
-                        recentDays = recentDays,
-                        groupedTransactions = groupedTransactions,
-                        currencySummaries = currencySummaries,
-                        isLoaded = true
-                    ) to currentMonthBudgetExpense
-                }
-                homeData = snapshot.first
-                budgetExpense = snapshot.second
+            val snapshot = withContext(Dispatchers.Default) {
+                val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
+                // 近 7 日柱与柱顶合计同口径：只算默认资产币种，不做汇率换算。
+                val recentDays = BuildRecentExpenseTrend(allTransactions, budgetCurrencyCode)
+                val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth)
+                val currencySummaries = BuildCurrencySummaries(periodSummary.transactions)
+                // 预算固定按当前自然月 + 默认资产币种汇总，不复用所选月份/全部币种的合计。
+                val currentMonthBudgetExpense = BuildBudgetMonthExpense(
+                    allTransactions,
+                    budgetMonth.year,
+                    budgetMonth.monthIndex,
+                    budgetCurrencyCode
+                )
+                HomeData(
+                    periodSummary = periodSummary,
+                    recentDays = recentDays,
+                    groupedTransactions = groupedTransactions,
+                    currencySummaries = currencySummaries,
+                    isLoaded = true
+                ) to currentMonthBudgetExpense
             }
+            homeData = snapshot.first
+            budgetExpense = snapshot.second
         }
     }
 
@@ -389,13 +391,30 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // 币种代码跟在标题后（Micro），金额用该币种符号：口径与同一行的预算卡一致，
+                                // 避免写死 ¥ 时把人民币 / 日元等同符号币种混为一谈。
+                                // weight(1f, fill = false)：币种代码较长时左组可以被压缩，
+                                // 而不是把右侧金额顶出卡片。
+                                Row(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "近7日",
+                                        style = LiquidType.CardTitle,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = budgetCurrencyCode,
+                                        style = LiquidType.Micro,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                // 仍用原来的“取整不保留小数”格式，只是把写死的 ¥ 换成默认资产符号：
+                                // 半宽卡可用宽度约 133dp，带两位小数会把金额挤到换行。
                                 Text(
-                                    text = "近7日",
-                                    style = LiquidType.CardTitle,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "¥${String.format("%.0f", totalWeekExpense)}",
+                                    text = "$budgetCurrencySymbol${String.format("%.0f", totalWeekExpense)}",
                                     style = LiquidType.Caption.tabularNumbers(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

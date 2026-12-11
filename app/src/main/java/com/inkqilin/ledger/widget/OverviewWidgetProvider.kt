@@ -8,10 +8,14 @@ import android.widget.RemoteViews
 import com.inkqilin.ledger.R
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.repository.LedgerRepositories
+import com.inkqilin.ledger.ui.screens.BuildBudgetMonthExpense
+import com.inkqilin.ledger.ui.screens.CalculateBudgetSnapshot
+import com.inkqilin.ledger.ui.screens.CurrentBudgetMonth
 import com.inkqilin.ledger.util.DEFAULT_PRIMARY_COLOR_HEX
 import com.inkqilin.ledger.util.ThemeManager
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 /** 记账概览小部件：本月收支结余 / 预算进度 / 近7日Top分类 / 周期账单待办 */
 class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
@@ -86,14 +90,24 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
         rv.setOnClickPendingIntent(R.id.overview_root, navPendingIntent(context, WidgetIntents.TARGET_HOME))
 
         if (big) {
-            // 预算
-            val pct = budgetPct(expense, budget)
-            rv.setTextViewText(R.id.ov_budget_pct, if (budget <= 0) "未设预算" else "$pct%")
+            // 预算：与首页 BudgetHalfCard 同一口径（当前自然月 + 默认资产币种），
+            // 复用同一套纯逻辑，避免桌面与首页出现两个不同的百分比。
+            val budgetMonth = CurrentBudgetMonth()
+            val budgetCurrencyCode = repos.currencyAssets.getAllAssets().first()
+                .firstOrNull { it.isDefault }?.code?.trim()?.takeIf { it.isNotBlank() } ?: "CNY"
+            val monthTransactions = repos.transactions.getTransactionsByDateRange(monthStart, monthEnd).first()
+            val budgetExpense = BuildBudgetMonthExpense(
+                monthTransactions, budgetMonth.year, budgetMonth.monthIndex, budgetCurrencyCode
+            )
+            val budgetDisplay = BuildOverviewBudgetDisplay(budget, budgetExpense, budgetCurrencyCode)
+            rv.setTextViewText(R.id.ov_budget_pct, budgetDisplay.percentText)
             rv.setTextColor(R.id.ov_budget_pct, textColor)
-            rv.setProgressBar(R.id.ov_budget_progress, 100, pct, false)
+            rv.setProgressBar(R.id.ov_budget_progress, 100, budgetDisplay.progressValue, false)
             rv.setColorStateList(
                 R.id.ov_budget_progress, "setProgressTintList",
-                ColorStateList.valueOf(if (pct >= 100) WidgetUtils.OVERDUE_RED else textColor)
+                ColorStateList.valueOf(
+                    if (budgetDisplay.isOver) WidgetUtils.OVERDUE_RED else textColor
+                )
             )
             rv.setInt(
                 R.id.ov_divider, "setBackgroundColor",
@@ -145,8 +159,39 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
         return start to end
     }
 
-    private fun budgetPct(expense: Double, budget: Double): Int {
-        if (budget <= 0) return 0
-        return ((expense / budget) * 100).toInt().coerceIn(0, 100)
+    /**
+     * 概览小部件的预算展示值。
+     *
+     * - 百分比沿用首页 [CalculateBudgetSnapshot] 的口径，超支时保留真实值（可 > 100），
+     *   不再截断到 100，否则桌面永远看不出超支了多少；
+     * - 进度条仍只有 0..100 的有效区间，故单独给 [progressValue] 做封顶；
+     * - 币种写进同一行的百分比文案（布局里「预算」标签没有 id，RemoteViews 改不到），
+     *   让「预算」这一行的币种与首页预算卡一致。
+     */
+    internal data class BudgetDisplay(
+        val percentText: String,
+        val progressValue: Int,
+        val isOver: Boolean
+    )
+}
+
+/**
+ * 纯函数：由预算金额与按默认币种统计的本月支出推导小部件预算展示值。
+ * 抽成顶层函数是为了让 JVM 单测能直接覆盖「超支保留真实百分比」这条回归。
+ */
+internal fun BuildOverviewBudgetDisplay(
+    budget: Double,
+    expense: Double,
+    currencyCode: String
+): OverviewWidgetProvider.BudgetDisplay {
+    val snapshot = CalculateBudgetSnapshot(budget, expense)
+    if (!snapshot.hasBudget) {
+        return OverviewWidgetProvider.BudgetDisplay("未设预算", 0, isOver = false)
     }
+    val progress = (snapshot.progress * 100f).roundToInt().coerceIn(0, 100)
+    val percentLabel = if (snapshot.percent > 999) "999+" else "${snapshot.percent}"
+    val prefix = currencyCode.trim().ifBlank { "CNY" }
+    // 变红只看是否真的超出预算，不看被四舍五入到 100 的进度条：
+    // 99.95% 会被显示成 100%，但此时并没有超支。
+    return OverviewWidgetProvider.BudgetDisplay("$prefix $percentLabel%", progress, snapshot.isOver)
 }

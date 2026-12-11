@@ -42,6 +42,9 @@ import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
 import androidx.core.graphics.toColorInt
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.*
 
 
@@ -255,33 +258,50 @@ internal fun BuildPeriodSummary(
     return PeriodSummary(transactions = transactions, income = income, expense = expense)
 }
 
-internal fun BuildRecentExpenseTrend(allTransactions: List<Transaction>): List<Pair<String, Double>> {
-    val today = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val firstDay = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }
-    val sumsByDay = mutableMapOf<Int, Double>()
-    val transactionCalendar = Calendar.getInstance()
+/** 币种代码归一：去掉首尾空白，空值回退 CNY，与预算卡口径完全一致。 */
+internal fun NormalizeTrendCurrencyCode(code: String?): String =
+    code?.trim()?.takeIf { it.isNotEmpty() } ?: "CNY"
 
-    allTransactions.forEach { transaction ->
-        if (transaction.type == TransactionType.EXPENSE &&
-            transaction.date >= firstDay.timeInMillis &&
-            transaction.date < today.timeInMillis + 86400000L
-        ) {
-            transactionCalendar.timeInMillis = transaction.date
-            val dayKey = transactionCalendar.get(Calendar.YEAR) * 1000 +
-                transactionCalendar.get(Calendar.DAY_OF_YEAR)
-            sumsByDay[dayKey] = (sumsByDay[dayKey] ?: 0.0) + transaction.amount
-        }
+/**
+ * 近七日支出趋势（首页第二行右侧半宽卡）。
+ *
+ * 口径与同一行的预算卡一致：只统计**默认资产币种**的支出，不做任何汇率换算，
+ * 因此柱高与柱顶合计来自同一份按币种过滤后的数据，不会把美元、人民币加在一起。
+ *
+ * 日期按 [zoneId] 的本地自然日切分（与首页“今天/昨天”的分组口径一致），
+ * 不按固定 24 小时跨度计算，避免夏令时 23/25 小时的那一天把跨日账单错误计入或漏掉。
+ *
+ * 返回固定 7 项，顺序为「6 天前 → 今天」，label 是当月日号；
+ * 即使账本为空也返回 7 个 0.0 的日标签，保证空态下仍能看到七天刻度。
+ *
+ * @param currencyCode 默认资产币种代码（空值回退 CNY）
+ * @param now 作为“今天”的固定时钟，便于测试注入
+ * @param zoneId 本地自然日所在时区，默认系统时区
+ */
+internal fun BuildRecentExpenseTrend(
+    allTransactions: List<Transaction>,
+    currencyCode: String,
+    now: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault()
+): List<Pair<String, Double>> {
+    val targetCurrency = NormalizeTrendCurrencyCode(currencyCode)
+    val today = Instant.ofEpochMilli(now).atZone(zoneId).toLocalDate()
+    val firstDay = today.minusDays(6)
+    val sumsByDay = HashMap<LocalDate, Double>()
+
+    for (transaction in allTransactions) {
+        if (transaction.type != TransactionType.EXPENSE) continue
+        if (!transaction.amount.isFinite()) continue
+        val transactionCurrency = NormalizeTrendCurrencyCode(transaction.currency)
+        if (!transactionCurrency.equals(targetCurrency, ignoreCase = true)) continue
+        val expenseDay = Instant.ofEpochMilli(transaction.date).atZone(zoneId).toLocalDate()
+        if (expenseDay.isBefore(firstDay) || expenseDay.isAfter(today)) continue
+        sumsByDay[expenseDay] = (sumsByDay[expenseDay] ?: 0.0) + transaction.amount
     }
 
-    return (6 downTo 0).map { offset ->
-        val calendar = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
-        val dayKey = calendar.get(Calendar.YEAR) * 1000 + calendar.get(Calendar.DAY_OF_YEAR)
-        calendar.get(Calendar.DAY_OF_MONTH).toString() to (sumsByDay[dayKey] ?: 0.0)
+    return (0..6).map { offset ->
+        val day = firstDay.plusDays(offset.toLong())
+        day.dayOfMonth.toString() to (sumsByDay[day] ?: 0.0)
     }
 }
 

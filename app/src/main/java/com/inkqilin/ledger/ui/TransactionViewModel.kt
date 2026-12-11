@@ -150,7 +150,12 @@ class TransactionViewModel(
     )
 
     fun setMonthlyBudget(amount: Double) {
-        viewModelScope.launch { themeManager.setMonthlyBudget(amount) }
+        viewModelScope.launch {
+            themeManager.setMonthlyBudget(amount)
+            // 预算存的是 DataStore 而不是账单表，不会触发 Room 侧的任何刷新，
+            // 必须显式通知桌面组件，否则概览组件最长要等系统 updatePeriodMillis（30 分钟）才更新。
+            notifyWidgets()
+        }
     }
 
     // ── 桌面小组件设置 ──
@@ -182,15 +187,24 @@ class TransactionViewModel(
     }
 
     fun addCurrencyAsset(asset: CurrencyAsset) {
-        viewModelScope.launch { currencyAssetDao.insertAsset(asset) }
+        viewModelScope.launch {
+            currencyAssetDao.insertAsset(asset)
+            notifyWidgets()
+        }
     }
 
     fun updateCurrencyAsset(asset: CurrencyAsset) {
-        viewModelScope.launch { currencyAssetDao.updateAsset(asset) }
+        viewModelScope.launch {
+            currencyAssetDao.updateAsset(asset)
+            notifyWidgets()
+        }
     }
 
     fun deleteCurrencyAsset(asset: CurrencyAsset) {
-        viewModelScope.launch { currencyAssetDao.deleteAsset(asset) }
+        viewModelScope.launch {
+            currencyAssetDao.deleteAsset(asset)
+            notifyWidgets()
+        }
     }
 
     fun getTotalIncomeByCurrency(currency: String): Flow<Double?> {
