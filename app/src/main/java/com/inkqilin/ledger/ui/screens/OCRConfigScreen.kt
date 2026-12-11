@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -167,13 +166,10 @@ fun OCRConfigScreen(
             }
         }
 
-        // ── 保存：品牌 → 青玉渐变药丸（52dp 高 / 26dp 圆角），Brush 与 Shape 都 remember 缓存 ──
+        // ── 保存：品牌实色药丸（52dp 高 / 26dp 圆角），Shape remember 缓存；文字用 palette.onBrand ──
         // 保存逻辑与 onBack 调用保持原样；pressScale 与 Button 共用同一个 interactionSource。
         val saveInteractionSource = remember { MutableInteractionSource() }
         val saveShape = remember { RoundedCornerShape(26.dp) }
-        val saveBrush = remember(palette.brand, palette.brandAlt) {
-            Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-        }
         Button(
             onClick = {
                 viewModel.setOcrApiKey(tempApiKey)
@@ -186,12 +182,12 @@ fun OCRConfigScreen(
                 .padding(top = LiquidSpace.CardGap)
                 .height(52.dp)
                 .clip(saveShape)
-                .background(saveBrush)
+                .background(palette.brand)
                 .pressScale(saveInteractionSource),
             shape = saveShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color.Transparent,
-                contentColor = Color.White,
+                contentColor = palette.onBrand,
                 disabledContainerColor = scheme.onSurface.copy(alpha = 0.12f),
                 disabledContentColor = scheme.onSurfaceVariant
             ),

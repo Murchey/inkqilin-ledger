@@ -13,6 +13,11 @@ import androidx.compose.ui.unit.sp
 // Liquid Ink 2.0 token 层
 // 数值唯一来源：design/redesign-2026/IMPLEMENTATION-SPEC.md §1 / §2 / §3。
 // 本文件只做"追加"，不覆盖既有 Typography / Corners / Space / floatingNav*。
+//
+// v2 反馈覆盖（本文件当前生效）：亮暗都用"纯色 / 中性色"表面 + 细边，
+// 不再有彩色眩光 —— 页面底色、卡片底色、描边一律是实色；
+// 旧的"色雾 / 顶部高光 / 角落环境光 / 方向描边渐变"全部退役（相关字段保留
+// 但恒为 Color.Transparent，保证旧调用点还能编译、且画出来是不可见的）。
 // ═══════════════════════════════════════════════════════════════════════
 
 /**
@@ -20,59 +25,76 @@ import androidx.compose.ui.unit.sp
  *
  * 字段按 spec 表格逐项对应，未参与该明暗模式的项统一为 [Color.Transparent]，
  * 这样两套值的结构一致，组件读取时不需要空判断。
+ *
+ * v2：新增 [pageBg] / [cardWarm] / [borderThin] / [borderThinStrong] / [onBrand]
+ * 作为"纯色表面 + 细边"的唯一出口；旧渐变字段（[bgTop] / [bgBottom] / [blobXxx] /
+ * [cardSheenXxx] / [cardBorderLightXxx] / [cardHeroAccent] / [cardWhiteLiftXxx]）
+ * 仅为兼容既有调用点保留。
  */
 @Immutable
 data class LiquidPalette(
     val isDark: Boolean,
 
-    // ── §1 页面底 ──
-    /** 页面底线性渐变起点 */
+    // ── 页面底（v2：纯色）──
+    /** 页面纯色底（亮暗各一个中性色）。页面背景一律取这个值。 */
+    val pageBg: Color,
+    /** 兼容字段：页面底渐变起点；v2 与 [pageBg] 同值，任何残留渐变都退化为纯色 */
     val bgTop: Color,
-    /** 页面底线性渐变终点 */
+    /** 兼容字段：页面底渐变终点；v2 与 [pageBg] 同值 */
     val bgBottom: Color,
-    /** 品牌色雾，色标 0 处的峰值透明度 */
+    /** 兼容字段：彩色色雾已取消，恒为 [Color.Transparent] */
     val blobBrand: Color,
-    /** 青玉色雾 */
+    /** 兼容字段：彩色色雾已取消，恒为 [Color.Transparent] */
     val blobTeal: Color,
-    /** 紫色雾 */
+    /** 兼容字段：彩色色雾已取消，恒为 [Color.Transparent] */
     val blobViolet: Color,
-    /** 暖橙色雾 */
+    /** 兼容字段：彩色色雾已取消，恒为 [Color.Transparent] */
     val blobWarm: Color,
 
-    // ── §1 / §2 卡片材质 ──
-    /** 标准卡底（亮：白 84%；暗：scrim 72%） */
+    // ── §1 / §2 卡片材质（v2：实色）──
+    /** 标准卡底：纯色实色（亮：白；暗：中性烟灰） */
     val cardGlass: Color,
-    /** 加强卡底（亮：白 92%；暗：scrim 70%） */
+    /** 加强卡底：纯色实色 */
     val cardStrength: Color,
-    /** 主卡底（亮：白 90.5%；暗：scrim 70%） */
+    /** 主卡底：纯色实色 */
     val cardHero: Color,
-    /** 暖色卡纵向渐变起点 */
+    /** 暖色卡底：v2 改为中性偏暖的实色，不再铺任何彩色 */
+    val cardWarm: Color,
+    /** 兼容字段：暖色环境光起点已退役，恒为 [Color.Transparent] */
     val cardWarmTop: Color,
-    /** 暖色卡纵向渐变终点 */
+    /** 兼容字段：暖色环境光终点已退役，恒为 [Color.Transparent] */
     val cardWarmBottom: Color,
-    /** 主卡左上角品牌环境光（仅亮色；暗色为 Transparent，按暗色定稿不加） */
+    /** 兼容字段：主卡左上角环境光已退役（亮暗都取消），恒为 [Color.Transparent] */
     val cardHeroAccent: Color,
-    /** 暗色压暗层（亮色不使用） */
+    /** 兼容字段：暗色压暗层，v2 卡片底已是不透明实色，不再使用 */
     val scrimDark: Color,
-    /** 暗色提亮层：standard（亮色不使用） */
+    /** 兼容字段：暗色提亮层已退役（实色卡无需提亮），恒为 [Color.Transparent] */
     val cardWhiteLift: Color,
-    /** 暗色提亮层：hero / strong（亮色不使用） */
+    /** 兼容字段：暗色提亮层已退役，恒为 [Color.Transparent] */
     val cardWhiteLiftStrong: Color,
-    /** 暗色均匀描边（亮色不使用） */
+    /** 兼容字段：暗色均匀描边；v2 统一走 [borderThin] */
     val cardBorderDark: Color,
-    /** 亮色顶部高光渐变起点 @ 卡片顶端（暗色不使用） */
+    /** 兼容字段：顶部高光已退役，恒为 [Color.Transparent] */
     val cardSheenTop: Color,
-    /** 亮色顶部高光渐变终点 @ 卡片 52% 高度处（暗色不使用） */
+    /** 兼容字段：顶部高光已退役，恒为 [Color.Transparent] */
     val cardSheenFade: Color,
-    /** 亮色方向描边渐变起点（暗色不使用） */
+    /** 兼容字段：方向描边渐变起点；v2 等于 [borderThin]，残留渐变退化为均匀细边 */
     val cardBorderLightTop: Color,
-    /** 亮色方向描边渐变终点（暗色不使用） */
+    /** 兼容字段：方向描边渐变终点；v2 等于 [borderThin] */
     val cardBorderLightBottom: Color,
 
-    // ── §1 语义色 ──
+    // ── v2 新增：细边 ──
+    /** 统一细边（1dp）：亮色深色低透明度、暗色白光低透明度，两种模式都够看不刺眼 */
+    val borderThin: Color,
+    /** 强调细边：Hero / Strong 档，比 [borderThin] 略清楚一点，仍然是中性细线 */
+    val borderThinStrong: Color,
+    /** 品牌实色之上的前景色（按钮文字 / 图标） */
+    val onBrand: Color,
+
+    // ── §1 语义色（配色逻辑保持不变）──
     /** 品牌主色 */
     val brand: Color,
-    /** 品牌辅助色（青玉） */
+    /** 品牌辅助色（青玉）；v2 只做点缀，不再作为文字底 */
     val brandAlt: Color,
     /** 收入 / 正向 */
     val income: Color,
@@ -83,40 +105,45 @@ data class LiquidPalette(
 )
 
 /**
- * Liquid Ink 颜色 token（spec §1 / §2）。
+ * Liquid Ink 颜色 token（spec §1 / §2，v2 反馈覆盖）。
  *
  * 亮暗两套值都以此对象为唯一出口，组件内**不允许**再写死颜色：
  * 通过 [of] 按是否暗色取到 [LiquidPalette]，再读具体字段。
  */
 object LiquidColors {
 
-    /** 亮色（spec §1 左列 + §2 亮色配方） */
+    /** 亮色：中性浅灰底 + 纯白卡 + 深色细边 */
     val Light = LiquidPalette(
         isDark = false,
 
-        bgTop = Color(0xFFF7F8FD),
-        bgBottom = Color(0xFFE6EAF2),
-        blobBrand = Color(0xFF6E7BFF).copy(alpha = 0.20f),
-        blobTeal = Color(0xFF3ED6C4).copy(alpha = 0.10f),
-        blobViolet = Color(0xFF8B5CF6).copy(alpha = 0.11f),
-        blobWarm = Color(0xFFFF9A62).copy(alpha = 0.07f),
+        // 与 Theme.kt 的 BackgroundLight(#F5F5F7) 完全同值，避免与 Scaffold 默认底出现接缝
+        pageBg = Color(0xFFF5F5F7),
+        bgTop = Color(0xFFF5F5F7),
+        bgBottom = Color(0xFFF5F5F7),
+        blobBrand = Color.Transparent,
+        blobTeal = Color.Transparent,
+        blobViolet = Color.Transparent,
+        blobWarm = Color.Transparent,
 
-        cardGlass = Color(0xFFFFFFFF).copy(alpha = 0.84f),
-        cardStrength = Color(0xFFFFFFFF).copy(alpha = 0.92f),
-        cardHero = Color(0xFFFFFFFF).copy(alpha = 0.905f),
-        cardWarmTop = Color(0xFFFF9A62).copy(alpha = 0.16f),
-        cardWarmBottom = Color(0xFFF25C7A).copy(alpha = 0.05f),
-        cardHeroAccent = Color(0xFF6E7BFF).copy(alpha = 0.09f),
+        cardGlass = Color(0xFFFFFFFF),
+        cardStrength = Color(0xFFFFFFFF),
+        cardHero = Color(0xFFFFFFFF),
+        cardWarm = Color(0xFFFAF7F3),
+        cardWarmTop = Color.Transparent,
+        cardWarmBottom = Color.Transparent,
+        cardHeroAccent = Color.Transparent,
         scrimDark = Color.Transparent,
         cardWhiteLift = Color.Transparent,
         cardWhiteLiftStrong = Color.Transparent,
         cardBorderDark = Color.Transparent,
-        // §2 亮色：顶部 52% 高度叠一层白色纵向渐变，顶端 92% → 22%
-        cardSheenTop = Color(0xFFFFFFFF).copy(alpha = 0.92f),
-        cardSheenFade = Color(0xFFFFFFFF).copy(alpha = 0.22f),
-        // §2 亮色：描边为 #FFFFFF → #12141A @ 4% 的纵向渐变
-        cardBorderLightTop = Color(0xFFFFFFFF),
-        cardBorderLightBottom = Color(0xFF12141A).copy(alpha = 0.04f),
+        cardSheenTop = Color.Transparent,
+        cardSheenFade = Color.Transparent,
+        cardBorderLightTop = Color(0xFF101319).copy(alpha = 0.08f),
+        cardBorderLightBottom = Color(0xFF101319).copy(alpha = 0.08f),
+
+        borderThin = Color(0xFF101319).copy(alpha = 0.08f),
+        borderThinStrong = Color(0xFF101319).copy(alpha = 0.14f),
+        onBrand = Color(0xFFFFFFFF),
 
         brand = Color(0xFF4C5BF5),
         brandAlt = Color(0xFF17BFA8),
@@ -125,34 +152,38 @@ object LiquidColors {
         warn = Color(0xFFE08A00)
     )
 
-    /** 暗色（spec §1 右列 + §2 暗色配方） */
+    /** 暗色：中性近黑底 + 实色烟灰卡 + 白光细边 */
     val Dark = LiquidPalette(
         isDark = true,
 
-        bgTop = Color(0xFF0A0C14),
-        bgBottom = Color(0xFF040509),
-        blobBrand = Color(0xFF6E7BFF).copy(alpha = 0.32f),
-        blobTeal = Color(0xFF3ED6C4).copy(alpha = 0.15f),
-        blobViolet = Color(0xFF8B5CF6).copy(alpha = 0.20f),
-        blobWarm = Color(0xFFFF9A62).copy(alpha = 0.10f),
+        // 与 Theme.kt 的 BackgroundDark(#0B0B0F) 完全同值，避免与 Scaffold 默认底出现接缝
+        pageBg = Color(0xFF0B0B0F),
+        bgTop = Color(0xFF0B0B0F),
+        bgBottom = Color(0xFF0B0B0F),
+        blobBrand = Color.Transparent,
+        blobTeal = Color.Transparent,
+        blobViolet = Color.Transparent,
+        blobWarm = Color.Transparent,
 
-        // §2 暗色：平坦烟灰卡 — #090B10 @ 72% 打底（hero/strong @ 70%）+ #FFFFFF @ 7% 提亮
-        cardGlass = Color(0xFF090B10).copy(alpha = 0.72f),
-        cardStrength = Color(0xFF090B10).copy(alpha = 0.70f),
-        cardHero = Color(0xFF090B10).copy(alpha = 0.70f),
-        cardWarmTop = Color(0xFFFF9A62).copy(alpha = 0.22f),
-        cardWarmBottom = Color(0xFFF25C7A).copy(alpha = 0.08f),
+        cardGlass = Color(0xFF15171C),
+        cardStrength = Color(0xFF1A1D23),
+        cardHero = Color(0xFF1A1D23),
+        cardWarm = Color(0xFF201B17),
+        cardWarmTop = Color.Transparent,
+        cardWarmBottom = Color.Transparent,
         cardHeroAccent = Color.Transparent,
         scrimDark = Color(0xFF090B10).copy(alpha = 0.72f),
-        cardWhiteLift = Color(0xFFFFFFFF).copy(alpha = 0.07f),
-        cardWhiteLiftStrong = Color(0xFFFFFFFF).copy(alpha = 0.085f),
-        // §2 暗色描边：均匀 #FFFFFF @ 7%（不是方向渐变）
-        cardBorderDark = Color(0xFFFFFFFF).copy(alpha = 0.07f),
-        // 暗色**没有**顶部高光（spec §2 硬性要求）
+        cardWhiteLift = Color.Transparent,
+        cardWhiteLiftStrong = Color.Transparent,
+        cardBorderDark = Color(0xFFFFFFFF).copy(alpha = 0.10f),
         cardSheenTop = Color.Transparent,
         cardSheenFade = Color.Transparent,
-        cardBorderLightTop = Color.Transparent,
-        cardBorderLightBottom = Color.Transparent,
+        cardBorderLightTop = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+        cardBorderLightBottom = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+
+        borderThin = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+        borderThinStrong = Color(0xFFFFFFFF).copy(alpha = 0.16f),
+        onBrand = Color(0xFFFFFFFF),
 
         brand = Color(0xFF6E7BFF),
         brandAlt = Color(0xFF3ED6C4),

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
-import com.inkqilin.ledger.ui.theme.floatingContentBottomInset
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -46,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -324,7 +322,7 @@ fun AlbumScreen(
 
             if (isSelectionMode) {
                 // 选择态工具条：LiquidCard(Glass, Sm) 作外框，内部「关闭 / 计数 / 全选 / 删除」。
-                // 关闭为 38dp 品牌圆形图标容器，全选为品牌渐变药丸，删除固定 error 语义色；回调与文案保持不变。
+                // 关闭为 38dp 品牌圆形图标容器，全选为品牌实色药丸，删除固定 error 语义色；回调与文案保持不变。
                 LiquidCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -367,11 +365,8 @@ fun AlbumScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        // 全选：品牌渐变药丸，52dp 高 / 26dp 圆角；Brush 与 Shape 都 remember 缓存
+                        // 全选：品牌实色药丸，52dp 高 / 26dp 圆角；Shape remember 缓存
                         val selectAllShape = remember { RoundedCornerShape(26.dp) }
-                        val selectAllBrush = remember(palette.brand, palette.brandAlt) {
-                            Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-                        }
                         val selectAllInteractionSource = remember { MutableInteractionSource() }
                         Button(
                             onClick = {
@@ -384,12 +379,12 @@ fun AlbumScreen(
                             modifier = Modifier
                                 .height(52.dp)
                                 .clip(selectAllShape)
-                                .background(selectAllBrush)
+                                .background(palette.brand)
                                 .pressScale(selectAllInteractionSource),
                             shape = selectAllShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.Transparent,
-                                contentColor = Color.White
+                                contentColor = palette.onBrand
                             ),
                             interactionSource = selectAllInteractionSource,
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -470,7 +465,7 @@ fun AlbumScreen(
                         start = LiquidSpace.PagePadding,
                         end = LiquidSpace.PagePadding,
                         top = 12.dp,
-                        bottom = safeAreaBottom + floatingContentBottomInset
+                        bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current) + 16.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap),
                     verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)

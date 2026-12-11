@@ -13,7 +13,7 @@ function topBar(t) {
 function modeCard(t) {
   var s = [];
   s.push(glass(t, 16, 108, 358, 88, 22));
-  s.push(R(32, 130, 44, 44, 14, "url(#fabGrad)"));
+  s.push(R(32, 130, 44, 44, 14, t.brand));
   s.push(T({ x: 54, y: 159, t: "墨", s: 19, w: 700, fill: "#fff", anchor: "middle" }));
   s.push(T({ x: 88, y: 150, t: "墨麒麟记账", s: 14, w: 600, fill: t.text }));
   s.push(T({ x: 88, y: 169, t: "基础版 · 数据仅存本机", s: 11, fill: t.text2 }));

@@ -6,7 +6,7 @@ function topBar(t) {
   s.push(glass(t, 16, 54, 40, 40, 20, { shadow: false }));
   s.push(icon("close", 26, 64, 20, t.text, 2));
   s.push(T({ x: 195, y: 80, t: "记一笔", s: 15, w: 600, fill: t.text, anchor: "middle" }));
-  s.push('<g filter="url(#softShadow)">' + R(310, 56, 64, 36, 18, "url(#fabGrad)") + '</g>');
+  s.push('<g>' + R(310, 56, 64, 36, 18, t.brand) + '</g>');
   s.push(T({ x: 342, y: 79, t: "保存", s: 13, w: 600, fill: "#fff", anchor: "middle" }));
   return s.join("");
 }
@@ -39,17 +39,13 @@ function categories(t) {
     var col = i % 4;
     var cx = 60.75 + col * 89.5;
     var cy = 292 + row * 86;
-    if (it[2]) {
-      s.push(C(cx, cy, 27, t.brandSoft));
-      s.push(C(cx, cy, 27, "none", 'stroke="' + t.brand + '" stroke-width="1.6" stroke-opacity="0.9"'));
-      s.push(icon(it[0], cx - 11, cy - 11, 22, t.brand, 1.9));
-      s.push(T({ x: cx, y: cy + 44, t: it[1], s: 11, w: 600, fill: t.brand, anchor: "middle" }));
-    } else {
-      s.push(C(cx, cy, 27, t.isDark ? "rgba(255,255,255,0.06)" : "rgba(18,20,26,0.04)"));
-      s.push(C(cx, cy, 27, "none", 'stroke="url(#edgeGrad)" stroke-width="1"'));
-      s.push(icon(it[0], cx - 11, cy - 11, 22, t.text2, 1.9));
-      s.push(T({ x: cx, y: cy + 44, t: it[1], s: 11, fill: t.text2, anchor: "middle" }));
-    }
+    const selected = it[2];
+    const fill = selected ? t.brandSoft : (t.isDark ? "rgba(255,255,255,0.06)" : "rgba(18,20,26,0.04)");
+    const color = selected ? t.brand : t.text2;
+    s.push(R(cx - 39, cy - 30, 78, 78, 16, fill));
+    s.push(RS(cx - 38.5, cy - 29.5, 77, 77, 15.5, selected ? t.brand : t.line));
+    s.push(icon(it[0], cx - 11, cy - 17, 22, color, 1.9));
+    s.push(T({ x: cx, y: cy + 29, t: it[1], s: 11, w: selected ? 600 : 400, fill: color, anchor: "middle" }));
   });
   return s.join("");
 }
@@ -66,7 +62,7 @@ function noteAndMeta(t) {
   ["咖啡", "地铁", "外卖"].forEach(function (k, i) {
     var x = 56 + i * 62;
     s.push(R(x, 500, 54, 26, 13, t.isDark ? "rgba(255,255,255,0.06)" : "rgba(18,20,26,0.04)"));
-    s.push(RS(x + 0.5, 500.5, 53, 25, 12.5, "url(#edgeGrad)"));
+    s.push(RS(x + 0.5, 500.5, 53, 25, 12.5, t.line));
     s.push(T({ x: x + 27, y: 517, t: k, s: 11, fill: t.text2, anchor: "middle" }));
   });
   // 币种 / 日期
@@ -84,7 +80,7 @@ function noteAndMeta(t) {
 function keypad(t) {
   var s = [];
   var sheetFill = t.isDark ? "rgba(14,16,22,0.96)" : "#FFFFFF";
-  s.push('<path d="M0 636a28 28 0 0 1 28-28h334a28 28 0 0 1 28 28v208H0z" fill="' + sheetFill + '" filter="url(#softShadow)"/>');
+  s.push('<path d="M0 636a28 28 0 0 1 28-28h334a28 28 0 0 1 28 28v208H0z" fill="' + sheetFill + '" />');
   s.push(P("M28 608h334", t.line, 1));
   var rows = [[648, ["7", "8", "9", "bs"]], [696, ["4", "5", "6", "÷"]], [744, ["1", "2", "3", "×"]], [792, ["0", ".", "−", "+"]]];
   rows.forEach(function (r) {

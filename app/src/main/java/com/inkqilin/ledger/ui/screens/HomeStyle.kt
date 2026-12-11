@@ -45,22 +45,25 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 
+/**
+ * 旧"毛玻璃"扩展（iOS/Apple 时期遗留）。
+ *
+ * v2 反馈覆盖后它不再是半透明磨砂：直接映射到 Liquid Ink 的"中性实色卡 + 1dp 细边"，
+ * 与 [com.inkqilin.ledger.ui.component.LiquidCard] 的 Glass 档同款视觉。
+ * 保留函数名与签名，避免 HomeScoreCard / StatisticsAiCard / StatisticsAssetSummary /
+ * HomeOverviewCards 等既有调用点被迫改动。
+ */
 internal fun Modifier.frostedGlass(
     shape: RoundedCornerShape,
     isDark: Boolean
 ): Modifier = this
-    /*.then(
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            Modifier.blur(20.dp) // iOS-style deep blur on Android 12+
-        } else Modifier
-    )*/
     .background(
-        color = if (isDark) FrostedDark.copy(alpha = 0.8f) else FrostedLight.copy(alpha = 0.75f),
+        color = LiquidColors.of(isDark).cardGlass,
         shape = shape
     )
     .border(
-        width = 0.5.dp, // Thinner iOS-style border
-        color = if (isDark) FrostedBorderDark.copy(alpha = 0.4f) else FrostedBorderLight.copy(alpha = 0.25f),
+        width = 1.dp,
+        color = LiquidColors.of(isDark).borderThin,
         shape = shape
     )
 

@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.filled.DateRange
@@ -462,13 +461,10 @@ fun CycleBillEditScreen(
             }
         }
 
-        // Save button：品牌 → 青玉渐变药丸（52dp / radiusLg），禁用态回落到 onSurface 12%。
+        // Save button：品牌实色药丸（52dp / radiusLg），禁用态回落到 onSurface 12%。
         // pressScale 与 Button 共用同一个 interactionSource；保存逻辑与原来逐字一致。
         val saveInteractionSource = remember { MutableInteractionSource() }
         val saveShape = remember { RoundedCornerShape(LiquidRadius.Lg) }
-        val saveBrush = remember(palette.brand, palette.brandAlt) {
-            Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-        }
         Button(
             onClick = {
                 val amt = amountStr.toDoubleOrNull() ?: 0.0
@@ -532,12 +528,12 @@ fun CycleBillEditScreen(
                 .fillMaxWidth()
                 .height(52.dp)
                 .clip(saveShape)
-                .background(saveBrush)
+                .background(palette.brand)
                 .pressScale(saveInteractionSource),
             shape = saveShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color.Transparent,
-                contentColor = Color.White,
+                contentColor = palette.onBrand,
                 disabledContainerColor = scheme.onSurface.copy(alpha = 0.12f),
                 disabledContentColor = scheme.onSurfaceVariant
             ),

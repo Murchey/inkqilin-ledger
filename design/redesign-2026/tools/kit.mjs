@@ -35,10 +35,8 @@ export const LINE = (x1, y1, x2, y2, stroke, width, extra) => '<line x1=' + dq(x
 
 export const THEMES = {
   dark: {
-    name: "dark", bg: "#07080B",
-    glowA: "rgba(110,123,255,0.30)", glowB: "rgba(62,214,196,0.16)",
-    glass: "rgba(255,255,255,0.055)", glassStrong: "rgba(255,255,255,0.085)", solid: "#101218",
-    line: "rgba(255,255,255,0.10)", lineSoft: "rgba(255,255,255,0.06)",
+    name: "dark", bg: "#0B0B0F", glass: "#15171C", glassStrong: "#1A1D23", solid: "#1A1D23", warm: "#201B17",
+    line: "rgba(255,255,255,0.10)", lineStrong: "rgba(255,255,255,0.16)", lineSoft: "rgba(255,255,255,0.06)",
     text: "#F4F5F9", text2: "rgba(244,245,249,0.62)", text3: "rgba(244,245,249,0.36)",
     brand: "#6E7BFF", brand2: "#3ED6C4", brandSoft: "rgba(110,123,255,0.16)",
     income: "#2FD07F", incomeSoft: "rgba(47,208,127,0.14)",
@@ -47,10 +45,8 @@ export const THEMES = {
     isDark: true
   },
   light: {
-    name: "light", bg: "#F1F2F7",
-    glowA: "rgba(76,91,245,0.13)", glowB: "rgba(23,191,168,0.10)",
-    glass: "rgba(255,255,255,0.93)", glassStrong: "#FFFFFF", solid: "#FFFFFF",
-    line: "rgba(20,22,27,0.07)", lineSoft: "rgba(20,22,27,0.045)",
+    name: "light", bg: "#F5F5F7", glass: "#FFFFFF", glassStrong: "#FFFFFF", solid: "#FFFFFF", warm: "#FAF7F3",
+    line: "rgba(16,19,25,0.08)", lineStrong: "rgba(16,19,25,0.14)", lineSoft: "rgba(16,19,25,0.045)",
     text: "#12141A", text2: "rgba(18,20,26,0.56)", text3: "rgba(18,20,26,0.34)",
     brand: "#4C5BF5", brand2: "#17BFA8", brandSoft: "rgba(76,91,245,0.10)",
     income: "#12A55F", incomeSoft: "rgba(18,165,95,0.10)",
@@ -61,104 +57,14 @@ export const THEMES = {
 };
 
 export function defs(t) {
-  var D = t.isDark;
-  var L = [];
-  L.push('<defs>');
-
-  /* 页面底：线性 + 四团色雾。毛玻璃必须有"可被模糊的东西"，否则只是半透明色块 */
-  L.push('<linearGradient id="bgLin" x1="0" y1="0" x2="0.45" y2="1"><stop offset="0" stop-color="' + (D ? "#0A0C14" : "#F7F8FD") + '"/><stop offset="1" stop-color="' + (D ? "#040509" : "#E6EAF2") + '"/></linearGradient>');
-  L.push('<radialGradient id="blobA" cx="-0.04" cy="-0.06" r="0.52">' +
-    '<stop offset="0" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.32 : 0.32 * 0.6) + '"/>' +
-    '<stop offset="0.28" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.32 * 0.62 : 0.32 * 0.37) + '"/>' +
-    '<stop offset="0.55" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.32 * 0.28 : 0.32 * 0.17) + '"/>' +
-    '<stop offset="0.78" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.32 * 0.08 : 0.32 * 0.05) + '"/>' +
-    '<stop offset="1" stop-color="#6E7BFF" stop-opacity="0"/></radialGradient>');
-  L.push('<radialGradient id="blobB" cx="1.06" cy="0.30" r="0.44">' +
-    '<stop offset="0" stop-color="#3ED6C4" stop-opacity="' + (D ? 0.15 : 0.15 * 0.6) + '"/>' +
-    '<stop offset="0.28" stop-color="#3ED6C4" stop-opacity="' + (D ? 0.2 * 0.62 : 0.2 * 0.37) + '"/>' +
-    '<stop offset="0.55" stop-color="#3ED6C4" stop-opacity="' + (D ? 0.2 * 0.28 : 0.2 * 0.17) + '"/>' +
-    '<stop offset="0.78" stop-color="#3ED6C4" stop-opacity="' + (D ? 0.2 * 0.08 : 0.2 * 0.05) + '"/>' +
-    '<stop offset="1" stop-color="#3ED6C4" stop-opacity="0"/></radialGradient>');
-  L.push('<radialGradient id="blobC" cx="0.0" cy="0.98" r="0.46">' +
-    '<stop offset="0" stop-color="#8B5CF6" stop-opacity="' + (D ? 0.2 : 0.2 * 0.6) + '"/>' +
-    '<stop offset="0.28" stop-color="#8B5CF6" stop-opacity="' + (D ? 0.2 * 0.62 : 0.2 * 0.37) + '"/>' +
-    '<stop offset="0.55" stop-color="#8B5CF6" stop-opacity="' + (D ? 0.2 * 0.28 : 0.2 * 0.17) + '"/>' +
-    '<stop offset="0.78" stop-color="#8B5CF6" stop-opacity="' + (D ? 0.2 * 0.08 : 0.2 * 0.05) + '"/>' +
-    '<stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/></radialGradient>');
-  L.push('<radialGradient id="blobD" cx="0.94" cy="1.06" r="0.34">' +
-    '<stop offset="0" stop-color="#FF9A62" stop-opacity="' + (D ? 0.1 : 0.1 * 0.6) + '"/>' +
-    '<stop offset="0.28" stop-color="#FF9A62" stop-opacity="' + (D ? 0.1 * 0.62 : 0.1 * 0.37) + '"/>' +
-    '<stop offset="0.55" stop-color="#FF9A62" stop-opacity="' + (D ? 0.1 * 0.28 : 0.1 * 0.17) + '"/>' +
-    '<stop offset="0.78" stop-color="#FF9A62" stop-opacity="' + (D ? 0.1 * 0.08 : 0.1 * 0.05) + '"/>' +
-    '<stop offset="1" stop-color="#FF9A62" stop-opacity="0"/></radialGradient>');
-  L.push('<g id="bd"><rect width="100%" height="100%" fill="url(#bgLin)"/><rect width="100%" height="100%" fill="url(#blobA)"/><rect width="100%" height="100%" fill="url(#blobB)"/><rect width="100%" height="100%" fill="url(#blobC)"/><rect width="100%" height="100%" fill="url(#blobD)"/></g>');
-
-  /* 毛玻璃核心：模糊 + 轻微提饱和（玻璃会"聚色"） */
-  L.push('<filter id="frost" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18" result="b"/><feColorMatrix in="b" type="saturate" values="1.08"/></filter>'
-    + '<filter id="frostDark" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="30" result="b"/><feColorMatrix in="b" type="saturate" values="0.72"/></filter>');
-  L.push('<filter id="frostSoft" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="26" result="b"/><feColorMatrix in="b" type="saturate" values="1.08"/></filter>'
-    + '<filter id="frostSoftDark" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="34" result="b"/><feColorMatrix in="b" type="saturate" values="0.72"/></filter>');
-
-  /* 玻璃表面的细微颗粒：没有它一定像塑料 */
-  L.push('<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch" result="n"/><feColorMatrix in="n" type="saturate" values="0"/></filter>');
-
-  /* 顶部高光（specular sheen）：真实玻璃的高光只在上缘 */
-  L.push('<linearGradient id="sheenTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="' + (D ? 0.17 : 0.92) + '"/><stop offset="0.42" stop-color="#FFFFFF" stop-opacity="' + (D ? 0.035 : 0.22) + '"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>');
-
-  /* 色偏：玻璃会把背后颜色带上来 */
-  L.push('<linearGradient id="heroTint" x1="0" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.22 : 0.13) + '"/><stop offset="0.55" stop-color="#8B5CF6" stop-opacity="' + (D ? 0.09 : 0.05) + '"/><stop offset="1" stop-color="#3ED6C4" stop-opacity="' + (D ? 0.12 : 0.09) + '"/></linearGradient>');
-  L.push('<linearGradient id="heroFill" x1="0" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.30 : 0.17) + '"/><stop offset="0.55" stop-color="#8B5CF6" stop-opacity="' + (D ? 0.12 : 0.07) + '"/><stop offset="1" stop-color="#3ED6C4" stop-opacity="' + (D ? 0.16 : 0.11) + '"/></linearGradient>');
-  L.push('<radialGradient id="accentBrand" cx="0.04" cy="-0.12" r="0.62"><stop offset="0" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.16 : 0.09) + '"/><stop offset="0.6" stop-color="#6E7BFF" stop-opacity="' + (D ? 0.04 : 0.02) + '"/><stop offset="1" stop-color="#6E7BFF" stop-opacity="0"/></radialGradient>');
-  L.push('<radialGradient id="accentWarm" cx="0.04" cy="-0.12" r="0.66"><stop offset="0" stop-color="#FF9A62" stop-opacity="' + (D ? 0.22 : 0.16) + '"/><stop offset="0.55" stop-color="#F25C7A" stop-opacity="' + (D ? 0.08 : 0.05) + '"/><stop offset="1" stop-color="#F25C7A" stop-opacity="0"/></radialGradient>');
-  L.push('<linearGradient id="warmTint" x1="0" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#FF9A62" stop-opacity="' + (D ? 0.40 : 0.42) + '"/><stop offset="0.5" stop-color="#FFB27A" stop-opacity="' + (D ? 0.14 : 0.16) + '"/><stop offset="1" stop-color="#F25C7A" stop-opacity="' + (D ? 0.34 : 0.32) + '"/></linearGradient>');
-
-  /* 描边：左上亮、右下隐，只画一圈但要有方向 */
-  L.push('<linearGradient id="edgeGrad" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="' + (D ? 0.42 : 1) + '"/><stop offset="0.42" stop-color="#FFFFFF" stop-opacity="' + (D ? 0.14 : 0.75) + '"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="' + (D ? 0.05 : 0.35) + '"/></linearGradient>');
-  L.push('<linearGradient id="edgeDark" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#12141A" stop-opacity="' + (D ? 0 : 0.02) + '"/><stop offset="0.5" stop-color="#12141A" stop-opacity="' + (D ? 0 : 0.025) + '"/><stop offset="1" stop-color="#12141A" stop-opacity="' + (D ? 0 : 0.04) + '"/></linearGradient>');
-
-  L.push('<linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + t.brand + '"/><stop offset="1" stop-color="' + t.brand2 + '"/></linearGradient>');
-  L.push('<linearGradient id="fabGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + t.brand + '"/><stop offset="1" stop-color="' + t.brand2 + '"/></linearGradient>');
-  L.push('<linearGradient id="warmGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9A62"/><stop offset="1" stop-color="#F25C7A"/></linearGradient>');
-  L.push('<linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + t.brand + '" stop-opacity="0.34"/><stop offset="0.42" stop-color="' + t.brand + '" stop-opacity="0.02"/><stop offset="1" stop-color="' + t.brand + '" stop-opacity="0"/></linearGradient>');
-  L.push('<linearGradient id="barGrad" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="' + t.brand + '" stop-opacity="0.30"/><stop offset="1" stop-color="' + t.brand + '" stop-opacity="1"/></linearGradient>');
-
-  /* 投影：玻璃靠"离地感"而不是靠颜色 */
-  L.push('<filter id="cardShadow" x="-35%" y="-35%" width="170%" height="180%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="' + (D ? "#000000" : "#1A1B22") + '" flood-opacity="' + (D ? 0.55 : 0.10) + '"/></filter>');
-  L.push('<filter id="softShadow" x="-40%" y="-40%" width="180%" height="200%"><feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="' + (D ? "#000000" : "#1A1B22") + '" flood-opacity="' + (D ? 0.68 : 0.14) + '"/></filter>');
-  L.push('</defs>');
-  return L.join("");
+  return '<defs><g id="bd"><rect width="100%" height="100%" fill="' + t.bg + '"/></g></defs>';
 }
 
-var _cid = 0;
-
-/** 毛玻璃卡片：裁剪背景 → 模糊 → 提亮着色 → 顶部高光 → 单圈方向描边 */
-export function glass(t, x, y, w, h, rx, opts) {
-  opts = opts || {};
-  var D = t.isDark;
-  var radius = rx == null ? 24 : rx;
-  var id = "fx" + (_cid++);
-  // 亮色：奶白厚 tint（把背景压成乳白）；暗色：深色 scrim 压暗 + 少量白提亮（烟熏玻璃）
-  var tint = opts.hero || opts.warm
-    ? (D ? "rgba(255,255,255,0.085)" : "rgba(255,255,255,0.905)")
-    : opts.strong ? (D ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.92)")
-    : (D ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.84)");
-  var scrim = D ? (opts.hero || opts.warm || opts.strong ? "rgba(9,11,16,0.70)" : "rgba(9,11,16,0.72)") : "";
-  var accent = opts.warm ? "url(#accentWarm)" : (opts.hero && !D) ? "url(#accentBrand)" : "";
-  var fr = D ? (opts.soft ? "frostSoftDark" : "frostDark") : (opts.soft ? "frostSoft" : "frost");
-  var sh = opts.shadow === false ? "" : 'filter="url(#cardShadow)"';
-  var clip = '<defs><clipPath id="' + id + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + radius + '"/></clipPath></defs>';
-  var inner = '<g clip-path="url(#' + id + ')">'
-    + (D ? '' : '<use href="#bd" filter="url(#' + fr + ')"/>')
-    + '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" filter="url(#grain)" opacity="' + (D ? 0 : 0.028) + '"/>'
-    + (scrim ? '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + scrim + '"/>' : '')
-    + '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + tint + '"/>'
-    + (accent ? '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + accent + '"/>' : '')
-    + (D ? '' : '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + Math.round(h * 0.52) + '" fill="url(#sheenTop)"/>')
-    + '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="url(#edgeDark)"/>'
-    + '</g>';
-  return clip + '<g ' + sh + '>' + inner
-    + RS(x + 0.5, y + 0.5, w - 1, h - 1, radius, D ? "rgba(255,255,255,0.07)" : "url(#edgeGrad)")
-    + '</g>';
+/** 平实卡面：实色填充、均匀 1px 描边，无色雾、投影或高光。 */
+export function glass(t, x, y, w, h, rx, opts = {}) {
+  const strong = opts.hero || opts.strong;
+  const fill = opts.warm ? t.warm : strong ? t.glassStrong : t.glass;
+  return R(x, y, w, h, rx ?? 24, fill, 'stroke="' + (strong ? t.lineStrong : t.line) + '" stroke-width="1"');
 }
 
 export function statusBar(t) {
@@ -236,10 +142,8 @@ export function iconBadge(cx, cy, r, bg, name, fg, isz, sw) {
 }
 
 export function frame(t, body, extraDefs) {
-  var grainOpacity = t.isDark ? 0.028 : 0.022;
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H +
     '" viewBox="0 0 ' + W + ' ' + H + '" fill="none">' + defs(t) + (extraDefs || "") +
     '<use href="#bd"/>' + body +
-    '<rect width="100%" height="100%" filter="url(#grain)" opacity="' + grainOpacity + '"/>' +
     '</svg>';
 }

@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -150,7 +149,7 @@ internal fun settingsListItemColors(): ListItemColors =
     ListItemDefaults.colors(containerColor = Color.Transparent)
 
 /**
- * 「应用版本」分区顶部的模式卡（spec D）：Hero 材质 + 品牌渐变圆形 App 图标 + 名称 / 副标题 / 版本号。
+ * 「应用版本」分区顶部的模式卡（spec D）：Hero 材质 + 纯品牌色圆形 App 图标 + 名称 / 副标题 / 版本号。
  *
  * 纯展示，无点击、无状态；[appMode] 只用于决定副标题文案，[versionName] 由调用点读取。
  */
@@ -159,10 +158,6 @@ internal fun SettingsAppHeroCard(appMode: AppMode, versionName: String) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
-    // 品牌渐变按 palette 缓存，重组时不重建 Brush
-    val iconBrush = remember(palette) {
-        Brush.linearGradient(listOf(palette.brand, palette.brandAlt))
-    }
 
     LiquidCard(
         modifier = Modifier
@@ -175,8 +170,10 @@ internal fun SettingsAppHeroCard(appMode: AppMode, versionName: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .background(brush = iconBrush, shape = CircleShape),
+                    // 大字体下不再被 38dp 固高裁切；常规字阶仍为 38dp
+                    .sizeIn(minWidth = 38.dp, minHeight = 38.dp)
+                    // 新反馈：图标容器改纯品牌色，不再用 brand→brandAlt 渐变
+                    .background(color = palette.brand, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

@@ -20,7 +20,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -280,7 +279,7 @@ fun BillImportScreen(
             Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
             // 底部操作：取消 = 次操作（方形品牌 chip，LiquidRadius.Xs + 品牌 14% 底）；
-            // 确认导入 = 主操作（品牌 → 青玉渐变药丸，52dp 高 / 26dp 圆角）。回调与原来完全一致。
+            // 确认导入 = 主操作（品牌实色药丸，52dp 高 / 26dp 圆角）。回调与原来完全一致。
             Row(
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
                 horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap),
@@ -300,9 +299,6 @@ fun BillImportScreen(
                 // pressScale 与 Button 共用同一个 interactionSource，按压动画才收得到事件
                 val confirmInteractionSource = remember { MutableInteractionSource() }
                 val confirmShape = remember { RoundedCornerShape(26.dp) }
-                val confirmBrush = remember(palette.brand, palette.brandAlt) {
-                    Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-                }
                 Button(
                     onClick = {
                         scope.launch {
@@ -393,12 +389,12 @@ fun BillImportScreen(
                         .weight(1f)
                         .height(52.dp)
                         .clip(confirmShape)
-                        .background(confirmBrush)
+                        .background(palette.brand)
                         .pressScale(confirmInteractionSource),
                     shape = confirmShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
-                        contentColor = Color.White
+                        contentColor = palette.onBrand
                     ),
                     interactionSource = confirmInteractionSource,
                     elevation = null

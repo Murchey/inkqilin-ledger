@@ -147,6 +147,7 @@ fun SwipeableTransactionItem(
                 viewModel = viewModel,
                 onClick = onClick,
                 translucent = cardAlpha < 0.95f,
+                cardAlpha = cardAlpha,
                 resolvedCategoryIcon = resolvedCategoryIcon,
                 resolvedCurrencySymbol = resolvedCurrencySymbol,
                 resolvedIncomeColor = resolvedIncomeColor,
@@ -157,8 +158,8 @@ fun SwipeableTransactionItem(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-// translucent 保留为调用方的透明度契约：具体透明度由上层底衬（SwipeableTransactionItem）实现，
-// LiquidCard 不暴露 alpha 参数，故此处不再直接消费该标志。
+// translucent 保留为调用方的透明度契约（上层底衬 + 这里下发给 LiquidCard.fillAlpha）。
+// 卡片本身仍是纯色，只是允许按用户偏好调不透明度，不引入渐变 / 高光。
 @Suppress("UNUSED_PARAMETER")
 
 @Composable
@@ -167,6 +168,8 @@ fun TransactionItem(
     viewModel: TransactionViewModel,
     onClick: () -> Unit = {},
     translucent: Boolean = false,
+    /** 卡片实色底的不透明度（用户偏好）；1f = 完全实心 */
+    cardAlpha: Float = 1f,
     resolvedCategoryIcon: String? = null,
     resolvedCurrencySymbol: String? = null,
     resolvedIncomeColor: Color? = null,
@@ -192,9 +195,9 @@ fun TransactionItem(
     val expenseColor = resolvedExpenseColor ?: Color(expenseColorHex.toColorInt())
 
     val interactionSource = remember { MutableInteractionSource() }
-    // 卡片材质统一交给 LiquidCard（Glass）：圆角 / 内边距 / 描边 / 高光都由组件按 size 决定，
-    // 这里不再自写 shape、elevation 与 padding。translucent 语义仍由上层
-    // SwipeableTransactionItem 的底衬承担（透出背景图）。
+    // 卡片材质统一交给 LiquidCard（Glass）：实色底 + 细边、圆角 / 内边距都由组件按 size 决定，
+    // 这里不再自写 shape、elevation 与 padding。用户可调的卡片不透明度经 fillAlpha 下发，
+    // 透明度低的场景由上层 SwipeableTransactionItem 的底衬透出背景图。
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = LiquidColors.of(isDark)
 
@@ -207,7 +210,8 @@ fun TransactionItem(
         onClick = onClick,
         // 传入外部交互源，pressScale 才能收到按压事件（否则按压缩放动画不生效）
         interactionSource = interactionSource,
-        isDark = isDark
+        isDark = isDark,
+        fillAlpha = cardAlpha.coerceIn(0.08f, 1f)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

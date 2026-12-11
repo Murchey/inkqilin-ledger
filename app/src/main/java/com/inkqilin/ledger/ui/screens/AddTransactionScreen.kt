@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
@@ -512,11 +511,8 @@ fun AddTransactionScreen(
             item {
                 Spacer(modifier = Modifier.height(24.dp))
                 val saveInteractionSource = remember { MutableInteractionSource() }
-                // 渐变药丸：52dp 高 / 26dp 圆角，品牌 → 青玉；Brush 与 Shape 都 remember 缓存
+                // 品牌实色药丸：52dp 高 / 26dp 圆角；Shape remember 缓存，文字用 palette.onBrand
                 val saveShape = remember { RoundedCornerShape(26.dp) }
-                val saveBrush = remember(palette.brand, palette.brandAlt) {
-                    Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-                }
                 Button(
                     onClick = {
                         val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
@@ -548,12 +544,12 @@ fun AddTransactionScreen(
                         .padding(horizontal = LiquidSpace.PagePadding)
                         .height(52.dp)
                         .clip(saveShape)
-                        .background(saveBrush)
+                        .background(palette.brand)
                         .pressScale(saveInteractionSource), // iOS-style interactive feedback
                     shape = saveShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
-                        contentColor = Color.White,
+                        contentColor = palette.onBrand,
                         disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                         disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
@@ -773,10 +769,10 @@ private fun AddTransactionScreenPreview() {
                         .padding(horizontal = LiquidSpace.PagePadding)
                         .height(52.dp)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))),
+                        .background(palette.brand),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("保存", style = LiquidType.BarTitle, color = Color.White)
+                    Text("保存", style = LiquidType.BarTitle, color = palette.onBrand)
                 }
             }
         }

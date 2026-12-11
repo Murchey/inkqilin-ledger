@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -22,15 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,13 +58,21 @@ import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.util.NotificationHelper
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.graphics.Brush
 
 data class BottomNavItem(
     val route: String,
     val icon: ImageVector,
     val label: String
 )
+
+/**
+ * 底栏（overlay）实测叠加高度：含 FAB 与 dock 的间距、dock 自身高度以及导航栏安全区。
+ *
+ * 底栏画在内容之上，页面需要用它给最后一个条目留白；因为实测值已包含 navigationBars，
+ * 消费方不应再叠加安全区（避免重复计数）。由 [MainScreen] 测量后下发，未在 MainScreen
+ * 内组合时默认 0.dp。
+ */
+internal val LocalBottomOverlayHeight = compositionLocalOf { 0.dp }
 
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -139,79 +147,129 @@ private fun FloatingNavigationContent(
                                 val unselectedColor = if (isDarkMode) Color.White.copy(alpha = 0.55f) else Color(0xFF8E8E93)
                                 val selectedColor = palette.brand
 
-                                // dock：64dp 高 + 32dp 圆角（LiquidRadius.Xl）；FAB：128x52 横向渐变药丸
-                                val fabWidth = 128.dp
-                                val fabHeight = 52.dp
-                                val fabShape = RoundedCornerShape(26.dp)
-                                val fabBrush = remember(palette.brand, palette.brandAlt) {
-                                    Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-                                }
-
+                                // dock：最小 64dp 高 + 32dp 圆角（LiquidRadius.Xl）；FAB：128×52 纯品牌色药丸
                                 val showFab = currentPageRoute == "home" || currentPageRoute == "album"
                                 val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                                // 3 个 Tab 时保留原布局（dock 在左、FAB 在右）；4/5 个 Tab 时 FAB 会挤掉 dock 的横向空间，
+                                // 改为上下排布：dock 占满整行、FAB 浮在 dock 右上方（保留「＋ 记一笔」标签）。
+                                val stackFabAboveDock = showFab && bottomItems.size > 3
 
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = Space.PageHorizontal)
-                                        .padding(bottom = floatingBottomGap + safeAreaBottom),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CapsuleTabBar(
-                                        modifier = Modifier.weight(1f),
-                                        isDarkMode = isDarkMode,
-                                        enableAnimations = enableAnimations,
-                                        bottomItems = bottomItems,
-                                        pagerState = pagerState,
-                                        selectedColor = selectedColor,
-                                        unselectedColor = unselectedColor,
-                                        onTabSelected = onTabSelected,
-                                    )
-
-                                    // ── Liquid FAB：横向渐变药丸（品牌 → 青玉），内含 + 与「记一笔」──
-                                    if (showFab) {
-                                        val fabInteractionSource = remember { MutableInteractionSource() }
-                                        val fabScale = animatePressScale(fabInteractionSource)
-
-                                        Box(
-                                            modifier = Modifier
-                                                .size(fabWidth, fabHeight)
-                                                .clip(fabShape)
-                                                .background(fabBrush)
-                                                .clickable(
-                                                    interactionSource = fabInteractionSource,
-                                                    indication = null
-                                                ) {
-                                                    when (currentPageRoute) {
-                                                        "home" -> onShowFabMenu()
-                                                        "album" -> onAlbumFabTrigger()
-                                                    }
-                                                }
-                                                .pressScale(fabScale),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Add,
-                                                    contentDescription = "记一笔",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(
-                                                    "记一笔",
-                                                    style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = Color.White
-                                                )
-                                            }
+                                if (stackFabAboveDock) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = Space.PageHorizontal)
+                                            .padding(bottom = floatingBottomGap + safeAreaBottom),
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        DockFab(
+                                            currentPageRoute = currentPageRoute,
+                                            fabColor = palette.brand,
+                                            fabContentColor = palette.onBrand,
+                                            onShowFabMenu = onShowFabMenu,
+                                            onAlbumFabTrigger = onAlbumFabTrigger,
+                                        )
+                                        CapsuleTabBar(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            isDarkMode = isDarkMode,
+                                            enableAnimations = enableAnimations,
+                                            bottomItems = bottomItems,
+                                            pagerState = pagerState,
+                                            selectedColor = selectedColor,
+                                            unselectedColor = unselectedColor,
+                                            onTabSelected = onTabSelected,
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = Space.PageHorizontal)
+                                            .padding(bottom = floatingBottomGap + safeAreaBottom),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CapsuleTabBar(
+                                            modifier = if (showFab) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                                            isDarkMode = isDarkMode,
+                                            enableAnimations = enableAnimations,
+                                            bottomItems = bottomItems,
+                                            pagerState = pagerState,
+                                            selectedColor = selectedColor,
+                                            unselectedColor = unselectedColor,
+                                            onTabSelected = onTabSelected,
+                                        )
+                                        if (showFab) {
+                                            DockFab(
+                                                currentPageRoute = currentPageRoute,
+                                                fabColor = palette.brand,
+                                                fabContentColor = palette.onBrand,
+                                                onShowFabMenu = onShowFabMenu,
+                                                onAlbumFabTrigger = onAlbumFabTrigger,
+                                            )
                                         }
                                     }
                                 }
                             }
+
+
+/**
+ * 底栏右侧 / 上方的「＋ 记一笔」药丸。
+ *
+ * 颜色由调用点传入（纯品牌色，不再使用渐变）；标签与 contentDescription 保持原有「记一笔」。
+ * 3 个 Tab 时与 dock 同行，4/5 个 Tab 时浮在 dock 上方。
+ */
+@Composable
+private fun DockFab(
+    currentPageRoute: String,
+    fabColor: Color,
+    fabContentColor: Color,
+    onShowFabMenu: () -> Unit,
+    onAlbumFabTrigger: () -> Unit,
+) {
+    val fabWidth = 128.dp
+    val fabHeight = 52.dp
+    val fabShape = RoundedCornerShape(26.dp)
+    val fabInteractionSource = remember { MutableInteractionSource() }
+    val fabScale = animatePressScale(fabInteractionSource)
+
+    Box(
+        modifier = Modifier
+            .size(fabWidth, fabHeight)
+            .clip(fabShape)
+            .background(fabColor)
+            .clickable(
+                interactionSource = fabInteractionSource,
+                indication = null
+            ) {
+                when (currentPageRoute) {
+                    "home" -> onShowFabMenu()
+                    "album" -> onAlbumFabTrigger()
+                }
+            }
+            .pressScale(fabScale),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = "记一笔",
+                tint = fabContentColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "记一笔",
+                style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold),
+                color = fabContentColor
+            )
+        }
+    }
+}
 
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -226,18 +284,16 @@ private fun CapsuleTabBar(
     unselectedColor: Color,
     onTabSelected: (route: String, index: Int) -> Unit,
 ) {
-    // dock 定稿形态（spec §3）：64dp 高，32dp 圆角
+    // dock 定稿形态（spec §3）：最小 64dp 高、32dp 圆角；大字体/窄屏下按内容自动增高，文字不裁切
     val capsuleShape = RoundedCornerShape(LiquidRadius.Xl)
-    val dockHeight = 64.dp
+    val dockMinHeight = 64.dp
     val palette = LiquidColors.of(isDarkMode)
     val selectedIndicatorShape = RoundedCornerShape(LiquidRadius.Sm)
-    // 亮色：方向描边（#FFFFFF → #12141A@4%）与极淡上缘高光；暗色不画高光（spec §2 硬性要求）
-    val lightBorderBrush = remember(palette) {
-        Brush.verticalGradient(listOf(palette.cardBorderLightTop, palette.cardBorderLightBottom))
-    }
-    val lightSheenBrush = remember(palette) {
-        Brush.verticalGradient(listOf(palette.cardSheenTop, Color.Transparent))
-    }
+    // 新反馈：底栏只做纯色实底 + 纯色 1dp 描边，不再画方向渐变描边与上缘高光
+    // cardStrength 为实色（亮：白 / 暗：烟灰），足够遮住滚到 dock 后面的内容；
+    // 描边同样只用纯色（亮 8% 深色 / 暗 10% 白光），不再走方向渐变
+    val dockSurfaceColor = palette.cardStrength
+    val dockBorderColor = if (isDarkMode) palette.cardBorderDark else palette.cardBorderLightBottom
     val density = androidx.compose.ui.platform.LocalDensity.current
     var indicatorCenterX by remember { mutableFloatStateOf(0f) }
     var indicatorWidth by remember { mutableStateOf(0.dp) }
@@ -255,57 +311,49 @@ private fun CapsuleTabBar(
 
     Box(
         modifier = modifier
-            .height(dockHeight)
+            .heightIn(min = dockMinHeight)
             .then(if (enableAnimations) Modifier.shadow(floatingNavShadowElevation, capsuleShape) else Modifier)
             .clip(capsuleShape),
     ) {
-        // 填充：暗色 scrim 70% / 亮色白 92%（palette.cardStrength）
-        Box(Modifier.matchParentSize().background(palette.cardStrength))
-        // 暗色：纯色平铺提亮 8.5%（非渐变）；亮色不铺这层，改用下面那条极淡上缘高光
-        if (isDarkMode) {
-            Box(Modifier.matchParentSize().background(palette.cardWhiteLiftStrong))
-        }
+        // 纯色实底：足够遮住滚到 dock 后面的内容（不再用半透明玻璃 + 提亮/高光叠层）
+        Box(Modifier.matchParentSize().background(dockSurfaceColor))
         Box(
             modifier = Modifier
                 .matchParentSize()
-                // 暗色：均匀 7% 白描边（不是方向渐变）；亮色：纵向渐变描边
-                .then(
-                    if (isDarkMode) Modifier.border(1.dp, palette.cardBorderDark, capsuleShape)
-                    else Modifier.border(1.dp, lightBorderBrush, capsuleShape)
-                )
-                // 亮色：一层很淡的上缘高光，仅覆盖上半部分；暗色不画任何高光
-                .then(
-                    if (isDarkMode) Modifier else Modifier.drawBehind {
-                        drawRect(
-                            brush = lightSheenBrush,
-                            topLeft = androidx.compose.ui.geometry.Offset.Zero,
-                            size = androidx.compose.ui.geometry.Size(size.width, size.height / 2f)
-                        )
-                    }
-                ),
+                .border(1.dp, dockBorderColor, capsuleShape),
         )
-        Box(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp)) {
-            if (indicatorW > 0.dp) {
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(indicatorX.toInt() - indicatorW.roundToPx() / 2, 0)
-                        }
-                        .fillMaxHeight()
-                        .width(indicatorW)
-                        .clip(selectedIndicatorShape)
-                        // 选中色：品牌色 16%（spec：不再用 onSurface 8%）
-                        .background(palette.brand.copy(alpha = 0.16f)),
-                )
+        // 内容层：以 Tab 行自身高度作为 dock 的尺寸来源（大字体时 dock 自动增高，文字不被裁切）。
+        // 这里不能用 fillMaxSize：父级高度约束是宽松的，会吃满整块可用高度。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = dockMinHeight)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            // 选中指示胶囊：matchParentSize 不参与尺寸计算，只跟随内容层高度，绘制在 Tab 行之下
+            Box(Modifier.matchParentSize()) {
+                if (indicatorW > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(indicatorX.toInt() - indicatorW.roundToPx() / 2, 0)
+                            }
+                            .fillMaxHeight()
+                            .width(indicatorW)
+                            .clip(selectedIndicatorShape)
+                            // 选中色：品牌色 16%（spec：不再用 onSurface 8%）
+                            .background(palette.brand.copy(alpha = 0.16f)),
+                    )
+                }
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().align(Alignment.Center),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 bottomItems.forEachIndexed { index, item ->
                     val selected = selectedIndex == index
-                    val iconColor = if (selected) selectedColor else unselectedColor
+                    val itemColor = if (selected) selectedColor else unselectedColor
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -322,22 +370,38 @@ private fun CapsuleTabBar(
                                     }
                                 }
                             }
-                            .clickable(
+                            // 选中态语义：selectable(role = Tab) 保留点击/滑动手势，同时补上 selected 无障碍语义
+                            .selectable(
+                                selected = selected,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
+                                role = Role.Tab,
                                 onClick = { onTabSelected(item.route, index) },
                             )
-                            .padding(vertical = 3.dp),
+                            .padding(horizontal = 2.dp, vertical = 3.dp),
                     ) {
-                        // 选中：图标 + 文字；未选中：只留图标（效果图定稿形态）
-                        Icon(item.icon, item.label, Modifier.size(20.dp), tint = iconColor)
-                        if (selected) {
-                            Spacer(Modifier.height(2.dp))
+                        // 新反馈：所有 Tab 常显「图标 + 文字」，选中态只改颜色与指示胶囊
+                        Icon(item.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = itemColor)
+                        Spacer(Modifier.height(2.dp))
+                        // 按 Tab 可用宽度自动收缩字号：3–5 个 Tab + 大字体/窄屏也不截断
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+                            val maxLabelSp = ((maxWidth - 4.dp).value / (item.label.length.coerceAtLeast(1) * fontScale))
+                                .coerceAtLeast(8f)
+                            val labelSp = minOf(11.5f, maxLabelSp)
                             Text(
-                                item.label,
-                                style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold),
-                                color = iconColor,
+                                text = item.label,
+                                style = LiquidType.Chip.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = labelSp.sp,
+                                    lineHeight = (labelSp * 1.3f).sp,
+                                ),
+                                color = itemColor,
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -367,6 +431,10 @@ fun MainScreen(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val scope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // 底栏是 overlay：实测它压在内容上的总高度（含 dock、FAB 间距与导航栏安全区），
+    // 供设置页等需要底部留白的页面使用，页面侧不再重复叠加 navigationBars。
+    var bottomOverlayHeight by remember { mutableStateOf(0.dp) }
 
     val baseItems = remember {
         listOf(
@@ -666,27 +734,34 @@ fun MainScreen(
         // Keep the page measured at full height and overlay the floating bar on it.
         // The last list item remains visible through each page's own bottom inset.
         Box(modifier = Modifier.fillMaxSize()) {
-            // 页面底：Liquid Ink 渐变 + 四团色雾，铺满整屏（含透明顶栏背后）
+            // 页面底：v2 纯色底（组件已去掉渐变/色雾），铺满整屏（含透明顶栏背后）
             LiquidBackdrop(isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
-            MainNavGraph(
-                navController = navController,
-                viewModel = viewModel,
-                renQingViewModel = renQingViewModel,
-                enableAnimations = enableAnimations,
-                showStartupSkeleton = showStartupSkeleton,
-                innerPadding = innerPadding,
-                currentRoute = currentRoute,
-                pagerState = pagerState,
-                bottomItemsState = bottomItemsState,
-                albumFabTrigger = albumFabTrigger,
-                cloudBackupOpenSettings = cloudBackupOpenSettings,
-                customTopBarTitle = customTopBarTitle,
-                customBackAction = customBackAction,
-            )
+            CompositionLocalProvider(LocalBottomOverlayHeight provides bottomOverlayHeight) {
+                MainNavGraph(
+                    navController = navController,
+                    viewModel = viewModel,
+                    renQingViewModel = renQingViewModel,
+                    enableAnimations = enableAnimations,
+                    showStartupSkeleton = showStartupSkeleton,
+                    innerPadding = innerPadding,
+                    currentRoute = currentRoute,
+                    pagerState = pagerState,
+                    bottomItemsState = bottomItemsState,
+                    albumFabTrigger = albumFabTrigger,
+                    cloudBackupOpenSettings = cloudBackupOpenSettings,
+                    customTopBarTitle = customTopBarTitle,
+                    customBackAction = customBackAction,
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    // 实测底栏压在内容上的高度（含导航栏安全区），变化时下发给页面做底部留白
+                    .onGloballyPositioned { coords ->
+                        val measured = with(density) { coords.size.height.toDp() }
+                        if (measured != bottomOverlayHeight) bottomOverlayHeight = measured
+                    }
             ) {
             BottomNavigationBar(
                 showBottomBar = showBottomBar,

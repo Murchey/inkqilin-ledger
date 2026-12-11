@@ -22,8 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -478,13 +476,10 @@ fun AssetManagementScreen(
             }
         }
 
-        // FAB：改为与首页一致的横向渐变药丸（品牌 → 青玉），128x52 / 26dp 圆角
+        // FAB：与首页一致的品牌实色药丸（纯色，不做彩色渐变），128x52 / 26dp 圆角
         val fabIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         val fabPalette = LiquidColors.of(fabIsDark)
         val fabShape = RoundedCornerShape(26.dp)
-        val fabBrush = remember(fabPalette.brand, fabPalette.brandAlt) {
-            Brush.horizontalGradient(listOf(fabPalette.brand, fabPalette.brandAlt))
-        }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -492,7 +487,7 @@ fun AssetManagementScreen(
                 .padding(16.dp)
                 .size(128.dp, 52.dp)
                 .clip(fabShape)
-                .background(fabBrush)
+                .background(fabPalette.brand)
                 .clickable { showAddDialog = true },
             contentAlignment = Alignment.Center
         ) {
@@ -503,14 +498,14 @@ fun AssetManagementScreen(
                 Icon(
                     Icons.Default.Add,
                     contentDescription = "添加资产",
-                    tint = ComposeColor.White,
+                    tint = fabPalette.onBrand,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "新增",
                     style = LiquidType.Chip,
-                    color = ComposeColor.White
+                    color = fabPalette.onBrand
                 )
             }
         }

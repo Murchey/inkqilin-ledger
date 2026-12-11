@@ -46,7 +46,6 @@ import com.inkqilin.ledger.ui.RenQingViewModel
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.appButtonElevation
 import com.inkqilin.ledger.ui.theme.InkQilinLedgerTheme
-import com.inkqilin.ledger.ui.theme.floatingContentBottomInset
 import com.inkqilin.ledger.ui.theme.LiquidColors
 import com.inkqilin.ledger.ui.theme.LiquidRadius
 import com.inkqilin.ledger.ui.theme.LiquidSpace
@@ -458,7 +457,7 @@ internal fun RenQingEventsList(events: List<RenQingEvent>, tags: List<RenQingTag
     } else {
         val grouped = events.groupBy { SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date(it.date)) }
         val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = LiquidSpace.PagePadding, vertical = 16.dp), contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)) {
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = LiquidSpace.PagePadding, vertical = 16.dp), contentPadding = PaddingValues(bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current) + 16.dp)) {
             grouped.forEach { (month, monthEvents) ->
                 item {
                     Text(

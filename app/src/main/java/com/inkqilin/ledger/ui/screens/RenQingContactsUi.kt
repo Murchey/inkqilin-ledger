@@ -44,7 +44,6 @@ import com.inkqilin.ledger.ui.RenQingViewModel
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.appButtonElevation
 import com.inkqilin.ledger.ui.theme.InkQilinLedgerTheme
-import com.inkqilin.ledger.ui.theme.floatingContentBottomInset
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToInt
@@ -106,7 +105,7 @@ internal fun RenQingContactsList(
             }
         } else {
             val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentPadding = PaddingValues(bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current) + 16.dp)) {
                 items(contacts, key = { it.id }) { contact ->
                     ContactCard(contact, viewModel, onNavigateToContactDetail)
                     Spacer(modifier = Modifier.height(8.dp))

@@ -22,7 +22,7 @@ function hero(t) {
   s.push(T({ x: 60, y: 226, t: "12.4%", s: 11.5, w: 600, fill: t.income, tn: true }));
   s.push(T({ x: 142, y: 226, t: "较上月", s: 11, fill: t.text3 }));
   // 迷你趋势
-  s.push('<path d="M256 172 273 160 290 166 307 146 324 150 341 132 356 138 356 214 256 214 Z" fill="url(#areaFill)"/>');
+  s.push('<path d="M256 172 273 160 290 166 307 146 324 150 341 132 356 138 356 214 256 214 Z" fill="' + t.brand + '" fill-opacity="0.08"/>');
   s.push(P("M256 172 273 160 290 166 307 146 324 150 341 132 356 138", t.brand, 2.2));
   s.push(C(356, 138, 3.2, t.isDark ? "#0B0D15" : "#fff") );
   s.push(C(356, 138, 2, t.brand2));
@@ -42,8 +42,9 @@ function row2(t) {
   // 预算卡
   s.push(glass(t, 16, 306, 171, 122, 22));
   s.push(T({ x: 34, y: 332, t: "本月预算", s: 11.5, w: 500, fill: t.text2 }));
+  s.push(T({ x: 168, y: 332, t: "编辑", s: 11, w: 600, fill: t.brand, anchor: "end" }));
   s.push(C(62, 382, 26, "none", 'stroke="' + t.lineSoft + '" stroke-width="6"'));
-  s.push(C(62, 382, 26, "none", 'stroke="url(#brandGrad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="111 163.4" transform="rotate(-90 62 382)"'));
+  s.push(C(62, 382, 26, "none", 'stroke="' + t.brand + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="111 163.4" transform="rotate(-90 62 382)"'));
   s.push(T({ x: 62, y: 387, t: "68%", s: 12, w: 700, fill: t.text, anchor: "middle", tn: true }));
   s.push(T({ x: 104, y: 374, t: "剩余 ¥1,860", s: 12.5, w: 600, fill: t.text }));
   s.push(T({ x: 104, y: 393, t: "3,140 / 5,000", s: 10.5, fill: t.text3, tn: true }));
@@ -56,7 +57,7 @@ function row2(t) {
   hs.forEach(function (h, i) {
     var x = 221 + i * 19.5, base = 410;
     var isLast = i === hs.length - 1;
-    s.push(R(x, base - h, 12, h, 5, isLast ? "url(#brandGrad)" : (t.isDark ? "rgba(255,255,255,0.13)" : "rgba(76,91,245,0.16)")));
+    s.push(R(x, base - h, 12, h, 5, isLast ? t.brand : (t.isDark ? "rgba(255,255,255,0.13)" : "rgba(76,91,245,0.16)")));
   });
 
   return s.join("");
@@ -93,7 +94,7 @@ function list(t) {
 
 function fab(t) {
   var s = [];
-  s.push('<g filter="url(#softShadow)">' + R(246, 700, 128, 52, 26, "url(#fabGrad)") + '</g>');
+  s.push('<g>' + R(246, 700, 128, 52, 26, t.brand) + '</g>');
   s.push(RS(246.5, 700.5, 127, 51, 25.5, "rgba(255,255,255,0.28)"));
   s.push(icon("plus", 266, 716, 19, "#fff", 2.4));
   s.push(T({ x: 292, y: 732, t: "记一笔", s: 14, w: 600, fill: "#fff" }));
@@ -105,19 +106,12 @@ export function dock(t, active) {
   var items = [["home", "home", "首页"], ["statistics", "chart", "统计"], ["album", "album", "相册"], ["renqing", "heart", "人情"], ["settings", "gear", "设置"]];
   var s = [];
   s.push(glass(t, 16, 764, 358, 64, 32, { soft: true }));
-  var x = 24;
-  var gap = 15.5;
-  items.forEach(function (it) {
-    var on = it[0] === active;
-    if (on) {
-      s.push(R(x, 772, 104, 48, 24, t.brandSoft));
-      s.push(icon(it[1], x + 16, 787, 19, t.brand, 2.1));
-      s.push(T({ x: x + 42, y: 800, t: it[2], s: 12, w: 600, fill: t.brand }));
-      x += 104 + gap;
-    } else {
-      s.push(icon(it[1], x + 12, 786, 20, t.text2, 1.9));
-      x += 44 + gap;
-    }
+  items.forEach(function (it, i) {
+    const on = it[0] === active;
+    const cx = 16 + (i + 0.5) * (358 / items.length);
+    if (on) s.push(R(cx - 29, 770, 58, 52, 20, t.brandSoft));
+    s.push(icon(it[1], cx - 10, 778, 20, on ? t.brand : t.text2, on ? 2.1 : 1.8));
+    s.push(T({ x: cx, y: 814, t: it[2], s: 11, w: on ? 600 : 500, fill: on ? t.brand : t.text2, anchor: 'middle' }));
   });
   return s.join("");
 }

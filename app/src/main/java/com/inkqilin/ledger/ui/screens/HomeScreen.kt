@@ -48,7 +48,6 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.graphics.Brush
 import com.inkqilin.ledger.ui.component.LiquidCard
 import com.inkqilin.ledger.ui.component.LiquidMaterial
 import com.inkqilin.ledger.ui.component.LiquidSize
@@ -95,6 +94,7 @@ fun HomeScreen(
         mutableStateOf(Calendar.getInstance().let { it.get(Calendar.YEAR) to it.get(Calendar.MONTH) })
     }
     var showMonthPicker by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
     var enableCardAnimations by remember { mutableStateOf(false) }
     // 列表入场动画闸门：只在首次进入时打开，返回首页不重放
     var hasPlayedListEntry by rememberSaveable { mutableStateOf(false) }
@@ -102,6 +102,31 @@ fun HomeScreen(
     val defaultAsset = remember(allAssets) { allAssets.firstOrNull { it.isDefault } }
     val categoryIcons = remember(allCategories) { allCategories.associate { (it.name to it.type) to it.icon } }
     val currencySymbols = remember(allAssets) { allAssets.associate { it.code to it.symbol } }
+
+    // 预算口径：金额与统计都固定取“当前自然月 + 默认资产币种”，不跟随首页月份选择器，也不做汇率换算。
+    val budgetMonth = CurrentBudgetMonth()
+    val budgetCurrencyCode = defaultAsset?.code?.takeIf { it.isNotBlank() } ?: "CNY"
+    val budgetCurrencySymbol = defaultAsset?.symbol?.takeIf { it.isNotBlank() } ?: "¥"
+    val isViewingCurrentMonth = selectedYearMonth.first == budgetMonth.year &&
+        selectedYearMonth.second == budgetMonth.monthIndex
+
+    if (showBudgetDialog) {
+        BudgetEditDialog(
+            monthLabel = budgetMonth.label,
+            currencySymbol = budgetCurrencySymbol,
+            currencyCode = budgetCurrencyCode,
+            currentBudget = monthlyBudget,
+            onDismiss = { showBudgetDialog = false },
+            onSave = { amount ->
+                viewModel.setMonthlyBudget(amount)
+                showBudgetDialog = false
+            },
+            onClear = {
+                viewModel.setMonthlyBudget(0.0)
+                showBudgetDialog = false
+            }
+        )
+    }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -204,27 +229,39 @@ fun HomeScreen(
     // 骨架阶段只保留轻量占位数据，避免首帧在主线程聚合全量账单。
     val startupLoading = showStartupSkeleton || !dataLoaded
     var homeData by remember { mutableStateOf(HomeData()) }
+    // 预算支出单独保存，但和首页汇总在同一次后台计算里产出，避免首帧出现“预算已设置、支出却是 0”的假进度。
+    var budgetExpense by remember { mutableStateOf(0.0) }
 
     // 首页汇总可能遍历全部账单，放到 Default 避免阻塞 Compose 主线程。
     // 计算期间保留上一份结果，只有首次无结果时才显示骨架。
-    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading) {
+    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading, budgetMonth, budgetCurrencyCode) {
         if (!startupLoading) {
-            homeData = if (allTransactions.isEmpty()) {
-                HomeData(isLoaded = true)
+            if (allTransactions.isEmpty()) {
+                homeData = HomeData(isLoaded = true)
+                budgetExpense = 0.0
             } else {
-                withContext(Dispatchers.Default) {
+                val snapshot = withContext(Dispatchers.Default) {
                     val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
                     val recentDays = BuildRecentExpenseTrend(allTransactions)
                     val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth)
                     val currencySummaries = BuildCurrencySummaries(periodSummary.transactions)
+                    // 预算固定按当前自然月 + 默认资产币种汇总，不复用所选月份/全部币种的合计。
+                    val currentMonthBudgetExpense = BuildBudgetMonthExpense(
+                        allTransactions,
+                        budgetMonth.year,
+                        budgetMonth.monthIndex,
+                        budgetCurrencyCode
+                    )
                     HomeData(
                         periodSummary = periodSummary,
                         recentDays = recentDays,
                         groupedTransactions = groupedTransactions,
                         currencySummaries = currencySummaries,
                         isLoaded = true
-                    )
+                    ) to currentMonthBudgetExpense
                 }
+                homeData = snapshot.first
+                budgetExpense = snapshot.second
             }
         }
     }
@@ -261,7 +298,7 @@ fun HomeScreen(
             modifier = Modifier
                 // 不再铺不透明底：无自定义背景图时透出 MainScreen 的全局 LiquidBackdrop；有背景图时由上方 AsyncImage 提供底
                 .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)
+            contentPadding = PaddingValues(bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current) + 16.dp)
         ) {
             item(key = "overview") {
                 if (isDataLoading) {
@@ -304,14 +341,7 @@ fun HomeScreen(
                 } else {
                     palette.brand.copy(alpha = 0.16f)
                 }
-                // 今日柱：品牌 → 青玉对角渐变（与效果图 brandGrad 一致），按明暗缓存画刷，重组不重建。
-                val todayBarBrush = remember(isDark) {
-                    Brush.linearGradient(
-                        colors = listOf(palette.brand, palette.brandAlt),
-                        start = androidx.compose.ui.geometry.Offset.Zero,
-                        end = androidx.compose.ui.geometry.Offset.Infinite
-                    )
-                }
+                val todayBarColor = palette.brand
 
                 Row(
                     // 高度取较高一张的固有高度，两张半宽卡等高（效果图里两张卡同为 122dp 高）。
@@ -322,12 +352,17 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap),
                     verticalAlignment = Alignment.Top
                 ) {
-                    // 左：预算卡。加载态也先按 0 值占位，保证两张半宽卡外形不跳变。
+                    // 左：预算卡。固定按“当前自然月 + 默认资产币种”统计，不复用所选月份的支出。
                     BudgetHalfCard(
-                        periodExpense = if (isDataLoading) 0.0 else homeData.periodSummary.expense,
+                        budgetExpense = budgetExpense,
                         monthlyBudget = monthlyBudget,
-                        symbol = defaultAsset?.symbol ?: "¥",
+                        symbol = budgetCurrencySymbol,
+                        currencyCode = budgetCurrencyCode,
+                        monthLabel = budgetMonth.label,
+                        isViewingCurrentMonth = isViewingCurrentMonth,
+                        isLoading = isDataLoading,
                         isDark = isDark,
+                        onEditBudget = { showBudgetDialog = true },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -396,7 +431,7 @@ fun HomeScreen(
                                                 .clip(barShape)
                                                 .then(
                                                     if (isToday) {
-                                                        Modifier.background(todayBarBrush)
+                                                        Modifier.background(todayBarColor)
                                                     } else {
                                                         Modifier.background(idleBarColor)
                                                     }

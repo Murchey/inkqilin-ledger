@@ -37,10 +37,10 @@ function chips(t) {
   s.push(R(16, 290, 62, 30, 15, t.brandSoft));
   s.push(T({ x: 47, y: 309, t: "全部", s: 11.5, w: 600, fill: t.brand, anchor: "middle" }));
   s.push(R(86, 290, 72, 30, 15, t.isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.9)"));
-  s.push(RS(86.5, 290.5, 71, 29, 14.5, "url(#edgeGrad)"));
+  s.push(RS(86.5, 290.5, 71, 29, 14.5, t.line));
   s.push(T({ x: 122, y: 309, t: "按方向", s: 11.5, fill: t.text2, anchor: "middle" }));
   s.push(R(166, 290, 72, 30, 15, t.isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.9)"));
-  s.push(RS(166.5, 290.5, 71, 29, 14.5, "url(#edgeGrad)"));
+  s.push(RS(166.5, 290.5, 71, 29, 14.5, t.line));
   s.push(T({ x: 202, y: 309, t: "按标签", s: 11.5, fill: t.text2, anchor: "middle" }));
   s.push(icon("filter", 322, 298, 15, t.text2, 1.9));
   s.push(T({ x: 344, y: 309, t: "筛选", s: 11.5, fill: t.text2 }));
@@ -60,7 +60,7 @@ function monthCard(t) {
     var isLast = i === vals.length - 1;
     var pos = v >= 0;
     var y = pos ? base - h : base + 2;
-    var fill = isLast ? (pos ? "url(#barGrad)" : t.expense) : (pos ? "rgba(18,165,95," + (t.isDark ? "0.34" : "0.34") + ")" : "rgba(229,72,77," + (t.isDark ? "0.34" : "0.30") + ")");
+    var fill = isLast ? (pos ? t.brand : t.expense) : (pos ? "rgba(18,165,95," + (t.isDark ? "0.34" : "0.34") + ")" : "rgba(229,72,77," + (t.isDark ? "0.34" : "0.30") + ")");
     s.push(R(x, y, 14, h, h < 10 ? h / 2 : 5, fill));
     if (i % 2 === 0) s.push(T({ x: x + 7, y: base + 52, t: String(i + 1), s: 9, fill: t.text3, anchor: "middle" }));
   });

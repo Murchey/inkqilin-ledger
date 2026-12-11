@@ -174,7 +174,7 @@ fun PersonalIncomeTaxScreen() {
             }
         }
 
-        // 输入卡：圆角 / 内边距 / 描边 / 高光全部交给 LiquidCard
+        // 输入卡：圆角 / 内边距 / 实色底 / 细边全部交给 LiquidCard
         LiquidCard(
             modifier = Modifier.fillMaxWidth(),
             material = LiquidMaterial.Glass,

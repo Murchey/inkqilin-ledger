@@ -535,7 +535,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     LazyColumn(
         state = statisticsListState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = safeAreaBottom + floatingContentBottomInset)
+        contentPadding = PaddingValues(bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current) + 16.dp)
     ) {
         item(key = "period_tabs") {
             // 区间分段控件：LiquidCard(Glass, Sm) 作外框，内部四个选项等分；

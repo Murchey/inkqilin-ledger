@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.ui.platform.LocalContext
@@ -89,23 +87,20 @@ fun CycleBillScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            // 与首页、资产页统一的品牌渐变药丸
+            // 与首页、资产页统一的品牌实色药丸
             val fabShape = remember { RoundedCornerShape(26.dp) }
-            val fabBrush = remember(palette.brand, palette.brandAlt) {
-                Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-            }
             Row(
                 modifier = Modifier
                     .size(width = 128.dp, height = 52.dp)
                     .clip(fabShape)
-                    .background(fabBrush)
+                    .background(palette.brand)
                     .clickable(onClick = onNavigateAddBill),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = "添加", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Add, contentDescription = "添加", tint = palette.onBrand, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("新增", style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+                Text("新增", style = LiquidType.Chip.copy(fontWeight = FontWeight.SemiBold), color = palette.onBrand)
             }
         }
     ) { innerPadding ->

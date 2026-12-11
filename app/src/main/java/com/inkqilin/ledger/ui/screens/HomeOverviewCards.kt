@@ -287,124 +287,196 @@ private val BudgetRingStroke = 6.dp
 /**
  * 首页 Bento 布局第二行左侧的**半宽预算卡**。
  *
+ * 口径（避免月份 / 币种混算）：
+ * - 金额只属于**当前自然月**（[monthLabel]），不随首页月份选择器切换；
+ * - 只统计 [currencyCode] 的支出；[budgetExpense] 已由调用方按同月、同币种过滤；
+ * - 当首页正在查看其它月份时，卡内标注「仅本月」，不会把所选月份支出套到本月预算上。
+ *
  * 结构（贴 [LiquidCard] material = Glass / size = Sm，本组件只负责给外层 Modifier）：
- * - 第一行：标题「本月预算」
- * - 中部：52dp 圆环（轨道 onSurface 6%，进度 brand，>= 90% 转 expense）+ 环心百分比 + 右侧两行金额
- * - [monthlyBudget] <= 0 时不画圆环，退化为一行「未设置预算」
+ * - 第一行：标题「本月预算」+ 编辑图标；整卡点击打开预算编辑对话框
+ * - 第二行：预算月份 + 币种（非当前所选月份时追加「仅本月」）
+ * - 中部：52dp 圆环（轨道 onSurface 6%，进度 brand，>= 90% 转 expense）+ 环心百分比 + 右侧金额
+ * - 超支时右侧改为红色「超支 ¥X」；[monthlyBudget] <= 0 或非有限值时退化为「未设置预算 / 点击设置」
  *
- * 预算区已从 [SingleCurrencyOverviewCard] 迁到这里，两处不再重复展示。
- *
- * @param periodExpense 本期支出
+ * @param budgetExpense 当前自然月 + [currencyCode] 的支出（已过滤）
  * @param monthlyBudget 月度预算，<= 0 表示未设置
  * @param symbol 币种符号前缀
+ * @param currencyCode 币种代码（如 CNY），与默认资产一致
+ * @param monthLabel 预算所属月份（如 2026.12）
+ * @param isViewingCurrentMonth 首页所选月份是否就是预算所属月份
+ * @param isLoading 汇总尚未完成时只显示预算金额，避免用 0 支出画出错误的进度
  * @param isDark 是否暗色（决定取哪套 [LiquidColors]）
+ * @param onEditBudget 点击卡片打开预算编辑对话框
  * @param modifier 外层修饰符（Row 里传 weight(1f)）；卡片材质 / 圆角 / 内边距由本组件内部决定
  */
 @Composable
 internal fun BudgetHalfCard(
-    periodExpense: Double,
+    budgetExpense: Double,
     monthlyBudget: Double,
     symbol: String,
+    currencyCode: String,
+    monthLabel: String,
+    isViewingCurrentMonth: Boolean,
+    isLoading: Boolean,
     isDark: Boolean,
+    onEditBudget: () -> Unit,
     // 只暴露外层 Modifier（用于 Row 里的 weight(1f)），卡片的材质 / 圆角 / 内边距全部由本组件内部决定
     modifier: Modifier = Modifier
 ) {
     val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
+    // 非当前所选月份时明确标注预算只统计本月，避免把所选月份支出误读成预算口径。
+    val hasBudget = monthlyBudget.isFinite() && monthlyBudget > 0.0
+    val monthCaption = if (isViewingCurrentMonth) {
+        "$monthLabel · $currencyCode"
+    } else {
+        "$monthLabel · $currencyCode · 仅本月"
+    }
 
     LiquidCard(
         modifier = modifier.fillMaxWidth(),
         material = LiquidMaterial.Glass,
         size = LiquidSize.Sm,
+        onClick = onEditBudget,
         isDark = isDark
     ) {
-        Text(
-            text = "本月预算",
-            style = LiquidType.Caption,
-            color = scheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
-
-        if (monthlyBudget <= 0.0) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = "未设置预算",
+                text = "本月预算",
                 style = LiquidType.Caption,
                 color = scheme.onSurfaceVariant
             )
-        } else {
-            val progress = (periodExpense / monthlyBudget).coerceIn(0.0, 1.0)
-            val progressFraction = progress.toFloat()
-            val remaining = (monthlyBudget - periodExpense).coerceAtLeast(0.0)
-            // 轨道 6% onSurface；进度 brand，接近/超出预算时改用 expense。
-            // 两者都是纯色（本卡不画任何 Brush），仍按依赖 remember，避免重组时重复构造。
-            val trackColor = remember(scheme.onSurface) { scheme.onSurface.copy(alpha = 0.06f) }
-            val isOverBudget = progressFraction >= 0.9f
-            val progressColor = remember(palette, isOverBudget) {
-                if (isOverBudget) palette.expense else palette.brand
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = "编辑本月预算",
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Text(
+            text = monthCaption,
+            style = LiquidType.Micro,
+            color = scheme.onSurfaceVariant.copy(alpha = 0.8f)
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        when {
+            !hasBudget -> {
+                Text(
+                    text = "未设置预算",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "点击设置",
+                    style = LiquidType.Caption,
+                    color = palette.brand
+                )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(BudgetRingSize),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokePx = BudgetRingStroke.toPx()
-                        val diameter = this.size.minDimension - strokePx
-                        val topLeft = androidx.compose.ui.geometry.Offset(
-                            x = (this.size.width - diameter) / 2f,
-                            y = (this.size.height - diameter) / 2f
-                        )
-                        val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
-                        // 轨道
-                        drawArc(
-                            color = trackColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokePx)
-                        )
-                        // 进度：从 -90° 起画 0..progress，圆角端点
-                        if (progressFraction > 0f) {
+            isLoading -> {
+                Text(
+                    text = "预算 ${symbol}${FormatBudgetAmount(monthlyBudget)}",
+                    style = LiquidType.CardTitle.tabularNumbers(),
+                    color = scheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "统计中…",
+                    style = LiquidType.Caption,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+
+            else -> {
+                val snapshot = CalculateBudgetSnapshot(monthlyBudget, budgetExpense)
+                // 轨道 6% onSurface；进度 brand，接近/超出预算时改用 expense。
+                // 两者都是纯色（本卡不画任何 Brush），仍按依赖 remember，避免重组时重复构造。
+                val trackColor = remember(scheme.onSurface) { scheme.onSurface.copy(alpha = 0.06f) }
+                val progressColor = remember(palette, snapshot.isNearLimit) {
+                    if (snapshot.isNearLimit) palette.expense else palette.brand
+                }
+                val percentLabel = if (snapshot.percent > 999) "999+" else "${snapshot.percent}%"
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier.size(BudgetRingSize),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokePx = BudgetRingStroke.toPx()
+                            val diameter = this.size.minDimension - strokePx
+                            val topLeft = androidx.compose.ui.geometry.Offset(
+                                x = (this.size.width - diameter) / 2f,
+                                y = (this.size.height - diameter) / 2f
+                            )
+                            val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
+                            // 轨道
                             drawArc(
-                                color = progressColor,
+                                color = trackColor,
                                 startAngle = -90f,
-                                sweepAngle = 360f * progressFraction,
+                                sweepAngle = 360f,
                                 useCenter = false,
                                 topLeft = topLeft,
                                 size = arcSize,
-                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                style = Stroke(width = strokePx)
+                            )
+                            // 进度：从 -90° 起画 0..progress，圆角端点
+                            if (snapshot.progress > 0f) {
+                                drawArc(
+                                    color = progressColor,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * snapshot.progress,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+                        Text(
+                            text = percentLabel,
+                            style = LiquidType.Micro,
+                            color = if (snapshot.isOver) palette.expense else scheme.onSurface
+                        )
+                    }
+
+                    // 半宽卡横向空间紧张：390dp 机型上环右侧只剩约 70dp，
+                    // 间距取 8dp 而非 CardGap(12dp)，把宽度尽量留给金额文字。
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // 这里**不设** maxLines / ellipsis：390dp 机型上两行金额各占一行（与效果图一致），
+                    // 更窄的 360dp 机型会自然折成两行；宁可折行，也不要把金额截成「¥1,8…」。
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (snapshot.isOver) {
+                            Text(
+                                text = "超支 ${symbol}${FormatBudgetAmount(snapshot.overBy)}",
+                                style = LiquidType.CardTitle.tabularNumbers(),
+                                color = palette.expense
+                            )
+                        } else {
+                            Text(
+                                text = "剩余 ${symbol}${FormatBudgetAmount(snapshot.remaining)}",
+                                style = LiquidType.CardTitle.tabularNumbers(),
+                                color = scheme.onSurface
                             )
                         }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${FormatBudgetAmount(snapshot.expense)} / ${FormatBudgetAmount(snapshot.budget)}",
+                            style = LiquidType.Caption.tabularNumbers(),
+                            color = scheme.onSurfaceVariant
+                        )
                     }
-                    Text(
-                        text = "${String.format("%.0f", progressFraction * 100)}%",
-                        style = LiquidType.Micro,
-                        color = scheme.onSurface
-                    )
-                }
-
-                // 半宽卡横向空间紧张：390dp 机型上环右侧只剩约 70dp，
-                // 间距取 8dp 而非 CardGap(12dp)，把宽度尽量留给金额文字。
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // 这里**不设** maxLines / ellipsis：390dp 机型上两行金额各占一行（与效果图一致），
-                // 更窄的 360dp 机型会自然折成两行；宁可折行，也不要把金额截成「¥1,8…」。
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "剩余 ${symbol}${String.format("%.0f", remaining)}",
-                        style = LiquidType.CardTitle,
-                        color = scheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${String.format("%.0f", periodExpense)} / ${String.format("%.0f", monthlyBudget)}",
-                        style = LiquidType.Caption.tabularNumbers(),
-                        color = scheme.onSurfaceVariant
-                    )
                 }
             }
         }

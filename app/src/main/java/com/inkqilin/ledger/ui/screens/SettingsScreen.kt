@@ -266,6 +266,9 @@ fun SettingsScreen(
     // 页面水平边距改由每张 LiquidCard / 分区标题自己持有（LiquidSpace.PagePadding），
     // 列表本身不再统一加边距，避免卡片被二次缩进。
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    // 底栏是 overlay：MainScreen 实测的叠加高度已包含 dock 与 navigationBars 安全区，
+    // 末尾留白只按它计算，不再额外叠加安全区（避免 inset 重复计数）。
+    val bottomOverlayHeight = LocalBottomOverlayHeight.current
     LazyColumn(
         state = viewModel.settingsScrollState,
         modifier = Modifier.fillMaxSize(),
@@ -696,9 +699,9 @@ fun SettingsScreen(
                 )
             }
         }
-
-        val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Spacer(modifier = Modifier.height(safeAreaBottom + floatingContentBottomInset))
+        // 尾部留白由最后一项自己撑开：LazyColumn 的最大滚动范围正是它决定的，
+        // 高度 = 实测底栏 overlay（已含导航栏安全区）+ 16dp 呼吸位 —— dock 有足够遮盖，但最后一个条目不会被挡住。
+        Spacer(modifier = Modifier.height(bottomOverlayHeight + 16.dp))
         }
     }
 

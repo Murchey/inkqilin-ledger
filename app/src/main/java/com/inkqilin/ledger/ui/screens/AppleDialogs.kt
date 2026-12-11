@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -111,8 +110,11 @@ fun AppleAlertDialog(
         label = "scrimAlpha"
     )
 
-    val glassColor = if (isDark) Color(0xFF1C1C1E)
-                     else Color.White.copy(alpha = 0.82f)
+    // v2：对话框底改为中性实色（不再半透明磨砂）
+    val glassColor = if (isDark) Color(0xFF1C1C1E) else Color.White
+    // v2：细边 = 均匀中性 1dp 描边，不再做"白色 → 透明"的方向高光
+    val dialogBorderColor = if (isDark) Color.White.copy(alpha = 0.12f)
+                            else Color.Black.copy(alpha = 0.08f)
 
     val view = LocalView.current
     Dialog(
@@ -153,20 +155,11 @@ fun AppleAlertDialog(
                     .clip(RoundedCornerShape(14.dp))
                     .background(glassColor)
                     .drawBehind {
-                        val h = size.height
                         val cr = 14.dp.toPx()
                         drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.12f else 0.35f),
-                                    Color.White.copy(alpha = if (isDark) 0.03f else 0.08f),
-                                    Color.Transparent
-                                ),
-                                startY = 0f,
-                                endY = h
-                            ),
+                            color = dialogBorderColor,
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.5f)
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
                         )
                     }
             ) {
@@ -360,18 +353,10 @@ fun AppleDatePickerDialog(
                     .widthIn(min = 328.dp, max = 360.dp)
                     .drawBehind {
                         val cr = 28.dp.toPx()
-                        val h = size.height
                         drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.12f else 0.35f),
-                                    Color.White.copy(alpha = if (isDark) 0.03f else 0.08f),
-                                    Color.Transparent
-                                ),
-                                startY = 0f, endY = h
-                            ),
+                            color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.5f)
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
                         )
                     }
             ) {

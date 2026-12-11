@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -559,11 +558,8 @@ fun ContactManagementScreen(viewModel: RenQingViewModel) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
-    // 主操作：品牌渐变药丸（52dp 高 / 26dp 圆角），Brush 与 Shape 都 remember 缓存
+    // 主操作：品牌实色药丸（52dp 高 / 26dp 圆角），Shape remember 缓存
     val pillShape = remember { RoundedCornerShape(26.dp) }
-    val pillBrush = remember(palette.brand, palette.brandAlt) {
-        Brush.horizontalGradient(listOf(palette.brand, palette.brandAlt))
-    }
     val pillInteractionSource = remember { MutableInteractionSource() }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -585,12 +581,12 @@ fun ContactManagementScreen(viewModel: RenQingViewModel) {
                 modifier = Modifier
                     .height(52.dp)
                     .clip(pillShape)
-                    .background(pillBrush)
+                    .background(palette.brand)
                     .pressScale(pillInteractionSource),
                 shape = pillShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = Color.White
+                    contentColor = palette.onBrand
                 ),
                 interactionSource = pillInteractionSource,
                 contentPadding = PaddingValues(horizontal = 18.dp),

@@ -52,7 +52,7 @@ function trendCard(t) {
   hs.forEach(function (h, i) {
     var x = 50 + i * 24.5;
     var isLast = i === hs.length - 1;
-    s.push(R(x, base - h, 12, h, 6, isLast ? "url(#barGrad)" : (t.isDark ? "rgba(255,255,255,0.12)" : "rgba(76,91,245,0.16)")));
+    s.push(R(x, base - h, 12, h, 6, isLast ? t.brand : (t.isDark ? "rgba(255,255,255,0.12)" : "rgba(76,91,245,0.16)")));
     s.push(T({ x: x + 6, y: base + 16, t: String(i + 1), s: 9, fill: isLast ? t.brand : t.text3, anchor: "middle" }));
   });
   return s.join("");

@@ -162,7 +162,7 @@ fun CalculatorHubScreen(onSelect: (CalcType) -> Unit) {
                 CalcType.MATH_DOCS -> Icons.Default.Info
             }
             val interactionSource = remember { MutableInteractionSource() }
-            // 圆角 / 内边距 / 描边 / 高光交给 LiquidCard；
+            // 圆角 / 内边距 / 实色底 / 细边交给 LiquidCard；
             // pressScale 与 LiquidCard 必须共用同一个 interactionSource，按压动画才收得到事件。
             LiquidCard(
                 modifier = Modifier
