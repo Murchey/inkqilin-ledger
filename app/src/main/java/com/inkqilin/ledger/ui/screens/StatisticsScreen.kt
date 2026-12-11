@@ -360,6 +360,10 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             .toList()
             .sortedByDescending { it.second }
     }
+    // 分类笔数：一次遍历聚合，避免分类排行每个条目再对全量事务做一次 O(N) 计数
+    val categoryTransactionCounts = remember(filteredTransactions) {
+        BuildCategoryTransactionCounts(filteredTransactions)
+    }
 
     val previousPeriodTransactions = remember(transactions, selectedPeriod, effectiveCurrencyCode, startDate, endDate) {
         val prevRange = when (selectedPeriod) {
@@ -414,7 +418,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     val previousTotal = previousPeriodTransactions.sumOf { it.amount }
     val changePercent = if (previousTotal > 0) ((totalAmount - previousTotal) / previousTotal * 100) else if (totalAmount > 0) 100.0 else 0.0
 
-    val barChartData = remember(subFiltered, selectedPeriod, selectedType, selectedCurrencyCode, multiCurrencyEnabled, selectedSubFilter, selectedWeekOffset) {
+    val barChartData = remember(subFiltered, selectedPeriod, selectedType, selectedCurrencyCode, multiCurrencyEnabled, effectiveCurrencyCode, selectedSubFilter, selectedWeekOffset) {
         val currencyFilter: (Transaction) -> Boolean = { t ->
             effectiveCurrencyCode == null || t.currency == effectiveCurrencyCode
         }
@@ -868,6 +872,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             incomeColor = incomeColor,
             currencySymbol = currencySymbol,
             categoryTotals = categoryTotals,
+            categoryTransactionCounts = categoryTransactionCounts,
             barChartData = barChartData,
             previousTotal = previousTotal,
             changePercent = changePercent,
@@ -902,4 +907,18 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             }
         )
     }
+}
+
+/**
+ * 按分类聚合交易笔数，供「分类排行」条目展示使用。
+ * 只做一次线性遍历，避免每个分类条目各自对全量列表再做一次 O(N) 计数。
+ */
+internal fun BuildCategoryTransactionCounts(
+    transactions: List<Transaction>
+): Map<String, Int> {
+    val counts = HashMap<String, Int>()
+    transactions.forEach { transaction ->
+        counts[transaction.category] = (counts[transaction.category] ?: 0) + 1
+    }
+    return counts
 }

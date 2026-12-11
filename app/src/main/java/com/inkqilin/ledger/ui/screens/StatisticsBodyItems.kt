@@ -71,6 +71,8 @@ fun LazyListScope.StatisticsBodyItems(
     incomeColor: Color,
     currencySymbol: String,
     categoryTotals: List<Pair<String, Double>>,
+    /** 与 filteredTransactions 对应的分类笔数聚合，调用方一次性构建后下传 */
+    categoryTransactionCounts: Map<String, Int>,
     barChartData: List<Pair<String, Double>>,
     previousTotal: Double,
     changePercent: Double,
@@ -512,7 +514,7 @@ fun LazyListScope.StatisticsBodyItems(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "${String.format("%.1f", percentage * 100)}% · ${filteredTransactions.count { it.category == categoryName }} 笔",
+                                text = "${String.format("%.1f", percentage * 100)}% · ${categoryTransactionCounts[categoryName] ?: 0} 笔",
                                 style = LiquidType.Caption.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
