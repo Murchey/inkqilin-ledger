@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -225,7 +226,20 @@ fun BillImportScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    SettingsLeadingIcon(Icons.Default.Warning)
+                    // 中断态用 error 语义色，不用品牌色：品牌色在这里会被读成“正常/进行中”。
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(scheme.error.copy(alpha = 0.12f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = scheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
                     Text("导入已中断", style = LiquidType.DisplayM, color = scheme.error)
                     Spacer(modifier = Modifier.height(8.dp))
