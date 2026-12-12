@@ -815,8 +815,44 @@ class TransactionViewModel(
         logError = { Log.e("BillImport", "导入中断", it) },
     )
 
+    /**
+     * 文件解析执行器：同样跑在 viewModelScope 上，旋转 / Activity 重建不会取消解析，
+     * 已解析的预览数据也留在 ViewModel 里，屏幕只观察渲染。
+     */
+    private val billParse = BillParseController(
+        scope = viewModelScope,
+        logError = { Log.e("BillImport", "解析失败", it) },
+    )
+
     /** 导入只读状态：Idle / Running(fraction, message) / Failed(text) / Done(summary)。 */
     val billImportState: StateFlow<BillImportState> = billImport.state
+
+    /** 文件解析只读状态：Idle / Parsing / Parsed(bills, assets, flows) / Empty / Failed。 */
+    val billParseState: StateFlow<BillParseState> = billParse.state
+
+    /**
+     * 启动文件解析。门闩在 ViewModel：解析进行中的重复回调（连点 / 旋转后重放）无操作。
+     * @return false 表示被门闩拦下，本次没有启动解析。
+     */
+    fun startBillParse(format: String, uri: Uri, context: Context): Boolean {
+        // 只捕获 applicationContext：解析可能跨越旋转/Activity 重建，不能持有旧 Activity。
+        val appContext = context.applicationContext
+        return billParse.Start(format, uri.toString()) { resolvedFormat, resolvedUri ->
+            BillFileParser.Parse(appContext, resolvedFormat, resolvedUri)
+        } != null
+    }
+
+    /** 消费一次空结果/解析失败提示；旋转重建不会重复弹同一条 Toast。 */
+    fun consumeParseNotice(): String? = billParse.ConsumeNotice()
+
+    /** 预览页删除账单：写回 ViewModel 状态，旋转后不丢失。 */
+    fun removeParsedBill(bill: BillImporter.ParsedBill) = billParse.RemoveBill(bill)
+
+    /** 预览页编辑账单：写回 ViewModel 状态，旋转后不丢失。 */
+    fun updateParsedBill(
+        original: BillImporter.ParsedBill,
+        updated: BillImporter.ParsedBill,
+    ) = billParse.UpdateBill(original, updated)
 
     /**
      * 启动导入。门闩在 ViewModel：重复调用（连点 / 重组 / 旋转后再次触发）无操作。
@@ -833,10 +869,14 @@ class TransactionViewModel(
 
 
     /**
-     * 新一次进入导入页（不是旋转重建）时调用：上次导入已成功完成则解锁，允许下一批导入。
-     * 写入中或中断态不受影响（旋转不取消写入，中断后继续锁定）。
+     * 新一次进入导入页（不是旋转重建）时调用：
+     * 清理上一次的解析结果与导入完成态，允许下一批；解析/写入进行中或中断态保持原样
+     * （旋转不取消后台任务，中断后继续锁定）。
      */
-    fun onBillImportScreenEntered() = billImport.BeginSession()
+    fun onBillImportScreenEntered() {
+        billParse.BeginSession()
+        billImport.BeginSession()
+    }
 
     /** 为存量流转记录补齐 UUID */
     fun backfillAssetFlowUuids() = assetFlows.BackfillUuids()

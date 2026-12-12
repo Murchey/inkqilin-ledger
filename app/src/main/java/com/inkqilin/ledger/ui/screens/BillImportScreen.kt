@@ -38,6 +38,7 @@ import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
 import com.inkqilin.ledger.ui.BillImportState
+import com.inkqilin.ledger.ui.BillParseState
 import com.inkqilin.ledger.ui.ResolveAssetFlowType
 import com.inkqilin.ledger.ui.ResolveUserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
@@ -51,9 +52,6 @@ import com.inkqilin.ledger.ui.theme.LiquidSpace
 import com.inkqilin.ledger.ui.theme.LiquidType
 import com.inkqilin.ledger.ui.theme.tabularNumbers
 import com.inkqilin.ledger.util.BillImporter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +63,6 @@ fun BillImportScreen(
     customBackAction: MutableState<(() -> Unit)?>? = null
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val existingCategories by viewModel.allCategories.collectAsState(initial = emptyList())
     // Liquid Ink 视觉：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页不再重复铺底；
     // 颜色一律走 palette / MaterialTheme.colorScheme，字阶一律 LiquidType，卡片一律 LiquidCard。
@@ -73,12 +70,17 @@ fun BillImportScreen(
     val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
 
-    var parsedBills by remember { mutableStateOf<List<BillImporter.ParsedBill>>(emptyList()) }
-    var parsedAssets by remember { mutableStateOf<List<BillImporter.ParsedAssetData>>(emptyList()) }
-    var parsedFlows by remember { mutableStateOf<List<BillImporter.ParsedFlowData>>(emptyList()) }
-    var isParsing by remember { mutableStateOf(false) }
     var showFormatDialog by remember { mutableStateOf(true) }
     var selectedFormat by remember { mutableStateOf<String?>(null) }
+
+    // 解析状态与预览数据由 ViewModel 持有：旋转 / Activity 重建后从同一份状态继续渲染，
+    // 解析协程也不会因为屏幕销毁而被取消。本页不再用 remember 保存 parsedBills/Assets/Flows。
+    val parseState by viewModel.billParseState.collectAsState()
+    val isParsing = parseState is BillParseState.Parsing
+    val parsed = parseState as? BillParseState.Parsed
+    val parsedBills = parsed?.bills ?: emptyList()
+    val parsedAssets = parsed?.assets ?: emptyList()
+    val parsedFlows = parsed?.flows ?: emptyList()
 
     // 本APP格式本身就支持资产/流转，因此三种记录分别计数：任何一类非空都可以独立预览与导入，
     // 不再用“账单为空”把资产/流转一起挡掉（历史导出里账单可能为空而资产/流转有数据）。
@@ -132,32 +134,17 @@ fun BillImportScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
-            val format = selectedFormat
+            val format = selectedFormat ?: "app"
             selectedFormat = null
-            scope.launch {
-                isParsing = true
-                val result = try {
-                    withContext(Dispatchers.IO) {
-                        when (format) {
-                            "alipay" -> BillImporter.FullImportData(BillImporter.parseAlipayCsv(context, it), emptyList(), emptyList())
-                            "wechat" -> BillImporter.FullImportData(BillImporter.parseWechatXlsx(context, it), emptyList(), emptyList())
-                            else -> BillImporter.parseAppFull(context, it)
-                        }
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("BillImport", "解析失败", e)
-                    BillImporter.FullImportData(emptyList(), emptyList(), emptyList())
-                }
-                parsedBills = result.bills
-                parsedAssets = result.assets
-                parsedFlows = result.flows
-                isParsing = false
-                // 只有三类记录全空才算“没识别到”；资产/流转单独有数据时也要进预览页。
-                if (result.bills.isEmpty() && result.assets.isEmpty() && result.flows.isEmpty()) {
-                    Toast.makeText(context, "未能识别到可导入的账单、资产或流转记录，请检查文件格式", Toast.LENGTH_LONG).show()
-                }
-            }
+            // 解析在 ViewModel 作用域执行：旋转/Activity 重建不会取消，门闩会拦下重复回调。
+            viewModel.startBillParse(format, it, context)
         }
+    }
+
+    // 空结果/解析失败沿用原有文案；消费标志在 ViewModel，旋转重建不会重复弹同一条 Toast。
+    LaunchedEffect(parseState) {
+        val notice = viewModel.consumeParseNotice() ?: return@LaunchedEffect
+        Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
     }
 
     // Launch file picker when format is selected
@@ -172,11 +159,11 @@ fun BillImportScreen(
         }
     }
 
-    // Format picker dialog
-    // 旋转重建会丢掉页面内的解析结果（parsedTotal 归零），但导入状态在 ViewModel 里仍然有效：
-    // 此时必须优先显示进度/失败/完成，否则对话框会把仍在进行的导入盖住。
+    // Format picker dialog：只在 Idle（还没发起过解析）时显示。
+    // 旋转重建后 showFormatDialog 会恢复成 true，但解析/导入状态在 ViewModel 里仍然有效：
+    // 此时必须优先显示进度/失败/完成/预览，否则对话框会把仍在进行或已完成的页面盖住。
     val importBusy = importState !is BillImportState.Idle
-    if (showFormatDialog && parsedTotal == 0 && !importBusy) {
+    if (showFormatDialog && parseState is BillParseState.Idle && parsedTotal == 0 && !importBusy) {
 
         AppleAlertDialog(
             onDismissRequest = { showFormatDialog = false; onBack() },
@@ -387,14 +374,8 @@ fun BillImportScreen(
                         BillItemCard(
                             bill = bill,
                             existingCategories = existingCategories.map { it.name },
-                            onRemove = {
-                                parsedBills = parsedBills.filter { it != bill }
-                            },
-                            onEdit = { updated ->
-                                parsedBills = parsedBills.map {
-                                    if (it == bill) updated else it
-                                }
-                            }
+                            onRemove = { viewModel.removeParsedBill(bill) },
+                            onEdit = { updated -> viewModel.updateParsedBill(bill, updated) }
                         )
                     }
                 }
@@ -477,8 +458,12 @@ fun BillImportScreen(
         return
     }
 
-    // Empty state (only show after we've tried parsing but got nothing, or user hasn't selected)
-    if (!showFormatDialog && !isParsing && parsedTotal == 0 && !importBusy) {
+    // Empty state：解析已结束但没有任何记录（Empty / Failed / 用户在预览里删光了账单）。
+    // 解析中、Idle 或导入忙时不显示，避免和进度/对话框抢屏。
+    val parseSettled = parseState is BillParseState.Parsed ||
+        parseState is BillParseState.Empty ||
+        parseState is BillParseState.Failed
+    if (parseSettled && !isParsing && parsedTotal == 0 && !importBusy) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
