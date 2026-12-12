@@ -296,7 +296,8 @@ internal fun MainNavGraph(
             composable("bill_import") {
                 BillImportScreen(
                     viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    customBackAction = customBackAction
                 )
             }
             composable(
