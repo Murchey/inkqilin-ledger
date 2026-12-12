@@ -579,6 +579,7 @@ fun MainScreen(
         currentRoute == "keyword_category_management" -> "关键词管理"
         currentRoute == "ai_config" -> "AI API 配置"
         currentRoute == "ocr_config" -> "OCR API 配置"
+        currentRoute == "bill_import" -> "导入账单"
         currentRoute == "cloud_backup" -> "数据备份"
         currentRoute?.startsWith("backup_auto_schedule") == true -> "自动备份设置"
         currentRoute == "ocr_batch_recognition" -> "OCR 批量识别"
