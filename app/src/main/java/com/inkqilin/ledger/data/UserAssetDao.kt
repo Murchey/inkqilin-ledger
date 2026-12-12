@@ -20,8 +20,9 @@ interface UserAssetDao {
     @Query("SELECT SUM(currentValue) FROM user_assets WHERE type = :type")
     fun getTotalValueByType(type: UserAssetType): Flow<Double?>
 
+    /** 导入路径需要自增 ID 才能立刻把流转绑到刚写入的资产上，返回 rowId。 */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAsset(asset: UserAsset)
+    suspend fun insertAsset(asset: UserAsset): Long
 
     @Update
     suspend fun updateAsset(asset: UserAsset)

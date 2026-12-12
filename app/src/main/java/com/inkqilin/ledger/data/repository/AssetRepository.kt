@@ -17,7 +17,7 @@ class AssetRepository(
     fun getAssetsByType(type: UserAssetType): Flow<List<UserAsset>> = assetDao.getAssetsByType(type)
     fun getTotalValue(): Flow<Double?> = assetDao.getTotalValue()
     fun getTotalValueByType(type: UserAssetType): Flow<Double?> = assetDao.getTotalValueByType(type)
-    suspend fun insertAsset(asset: UserAsset) = assetDao.insertAsset(asset)
+    suspend fun insertAsset(asset: UserAsset): Long = assetDao.insertAsset(asset)
     suspend fun updateAsset(asset: UserAsset) = assetDao.updateAsset(asset)
     suspend fun deleteAsset(asset: UserAsset) = assetDao.deleteAsset(asset)
     suspend fun getAssetCount(): Int = assetDao.getCount()

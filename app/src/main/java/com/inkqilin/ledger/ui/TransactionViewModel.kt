@@ -749,6 +749,18 @@ class TransactionViewModel(
         viewModelScope.launch { userAssetDao.insertAsset(asset) }
     }
 
+    /**
+     * 导入路径专用：直接取仓库 Flow 的首帧，而不是 [allUserAssets] 的 StateFlow.value。
+     * value 由 Room 的观察协程推送，批量导入时可能还停留在本次写入之前，读它会漏掉刚插入的资产。
+     */
+    suspend fun loadUserAssetsSnapshot(): List<UserAsset> = userAssetDao.getAllAssets().first()
+
+    /**
+     * 导入路径专用：await 资产写入完成并返回自增 ID。
+     * 批量导入必须用它（而不是 [addUserAsset] 的 fire-and-forget），否则紧接着的流转拿不到真实 assetId。
+     */
+    suspend fun importUserAssetAwaitingId(asset: UserAsset): Long = userAssetDao.insertAsset(asset)
+
     fun updateUserAsset(asset: UserAsset) {
         viewModelScope.launch { userAssetDao.updateAsset(asset.copy(lastUpdated = System.currentTimeMillis())) }
     }

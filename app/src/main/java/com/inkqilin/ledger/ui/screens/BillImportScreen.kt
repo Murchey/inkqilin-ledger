@@ -35,7 +35,12 @@ import com.inkqilin.ledger.data.AssetFlowType
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
-import com.inkqilin.ledger.data.UserAssetType
+import com.inkqilin.ledger.ui.AssetImportBinder
+import com.inkqilin.ledger.ui.AssetImportCounts
+import com.inkqilin.ledger.ui.AssetImportPort
+import com.inkqilin.ledger.ui.DescribeImportResult
+import com.inkqilin.ledger.ui.ResolveAssetFlowType
+import com.inkqilin.ledger.ui.ResolveUserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
 import com.inkqilin.ledger.ui.component.LiquidCard
 import com.inkqilin.ledger.ui.component.LiquidMaterial
@@ -78,6 +83,13 @@ fun BillImportScreen(
     var importProgress by remember { mutableStateOf<Pair<Float, String>?>(null) }
     var showFormatDialog by remember { mutableStateOf(true) }
     var selectedFormat by remember { mutableStateOf<String?>(null) }
+
+    // 本APP格式本身就支持资产/流转，因此三种记录分别计数：任何一类非空都可以独立预览与导入，
+    // 不再用“账单为空”把资产/流转一起挡掉（历史导出里账单可能为空而资产/流转有数据）。
+    val parsedBillCount = parsedBills.size
+    val parsedAssetCount = parsedAssets.size
+    val parsedFlowCount = parsedFlows.size
+    val parsedTotal = parsedBillCount + parsedAssetCount + parsedFlowCount
 
     // 导入门闩：点击瞬间同步抢占，保证连点/重组不会启动第二个写入协程。
     // 写入非事务，一旦开始就绝不释放（成功持有到导航完成；中断后本页锁定、只能退出核对）。
@@ -122,8 +134,9 @@ fun BillImportScreen(
                 parsedAssets = result.assets
                 parsedFlows = result.flows
                 isParsing = false
-                if (result.bills.isEmpty()) {
-                    Toast.makeText(context, "未能识别到有效账单记录，请检查文件格式", Toast.LENGTH_LONG).show()
+                // 只有三类记录全空才算“没识别到”；资产/流转单独有数据时也要进预览页。
+                if (result.bills.isEmpty() && result.assets.isEmpty() && result.flows.isEmpty()) {
+                    Toast.makeText(context, "未能识别到可导入的账单、资产或流转记录，请检查文件格式", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -142,7 +155,7 @@ fun BillImportScreen(
     }
 
     // Format picker dialog
-    if (showFormatDialog && parsedBills.isEmpty()) {
+    if (showFormatDialog && parsedTotal == 0) {
 
         AppleAlertDialog(
             onDismissRequest = { showFormatDialog = false; onBack() },
@@ -295,8 +308,8 @@ fun BillImportScreen(
         return
     }
 
-    // Results state
-    if (parsedBills.isNotEmpty()) {
+    // Results state：账单/资产/流转任一非空即可预览与导入（资产、流转可独立成批）。
+    if (parsedTotal > 0) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -315,12 +328,12 @@ fun BillImportScreen(
                     Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "识别结果 (${parsedBills.size})",
+                            "识别结果 ($parsedTotal)",
                             style = LiquidType.CardTitle,
                             color = scheme.onSurface
                         )
                         Text(
-                            "请确认并编辑后点击导入",
+                            DescribeParsedCounts(parsedBillCount, parsedAssetCount, parsedFlowCount),
                             style = LiquidType.Caption,
                             color = scheme.onSurfaceVariant
                         )
@@ -333,19 +346,35 @@ fun BillImportScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
             ) {
-                items(parsedBills) { bill ->
-                    BillItemCard(
-                        bill = bill,
-                        existingCategories = existingCategories.map { it.name },
-                        onRemove = {
-                            parsedBills = parsedBills.filter { it != bill }
-                        },
-                        onEdit = { updated ->
-                            parsedBills = parsedBills.map {
-                                if (it == bill) updated else it
+                if (parsedBills.isNotEmpty()) {
+                    items(parsedBills) { bill ->
+                        BillItemCard(
+                            bill = bill,
+                            existingCategories = existingCategories.map { it.name },
+                            onRemove = {
+                                parsedBills = parsedBills.filter { it != bill }
+                            },
+                            onEdit = { updated ->
+                                parsedBills = parsedBills.map {
+                                    if (it == bill) updated else it
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
+                }
+                // 资产/流转只读预览：这两类记录没有编辑入口（历史导入也从未支持编辑），
+                // 这里保证账单为空时它们仍能单独核对与导入。
+                if (parsedAssets.isNotEmpty()) {
+                    item { ParsedSectionLabel("资产 $parsedAssetCount 项") }
+                    items(parsedAssets) { asset ->
+                        ParsedAssetCard(asset)
+                    }
+                }
+                if (parsedFlows.isNotEmpty()) {
+                    item { ParsedSectionLabel("流转 $parsedFlowCount 条") }
+                    items(parsedFlows) { flow ->
+                        ParsedFlowCard(flow)
+                    }
                 }
             }
 
@@ -363,11 +392,17 @@ fun BillImportScreen(
                         .weight(1f)
                         .height(52.dp)
                         .clip(RoundedCornerShape(LiquidRadius.Xs))
-                        .background(palette.brand.copy(alpha = 0.14f))
-                        .clickable(onClick = onBack),
+                        .background(palette.brand.copy(alpha = if (importBackBlocked) 0.06f else 0.14f))
+                        // 写入期间与系统返回、顶栏返回保持一致：不允许中途离页，否则会出现
+                        // “页面已退出、后台仍在写”的无法对账状态。失败后（importBackBlocked=false）恢复可退出。
+                        .clickable(enabled = !importBackBlocked, onClick = onBack),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("取消", style = LiquidType.BarTitle, color = palette.brand)
+                    Text(
+                        "取消",
+                        style = LiquidType.BarTitle,
+                        color = palette.brand.copy(alpha = if (importBackBlocked) 0.4f else 1f)
+                    )
                 }
                 // pressScale 与 Button 共用同一个 interactionSource，按压动画才收得到事件
                 val confirmInteractionSource = remember { MutableInteractionSource() }
@@ -382,11 +417,9 @@ fun BillImportScreen(
                                 var imported = 0
                                 var skipped = 0
                                 var billWritten = 0
-                                var assetImported = 0
-                                var assetSubmitted = 0
-                                var flowImported = 0
-                                var flowSkipped = 0
-                                var flowWritten = 0
+                                // 资产/流转的累计计数随每次写入刷新：中途失败时拿最后一份对账，
+                                // 这样“已写入 N 项资产 / N 条流转”是真实落库数，不再是提交数。
+                                var assetCounts = AssetImportCounts()
                                 try {
                                     val billTotal = parsedBills.size.coerceAtLeast(1)
                                     parsedBills.forEachIndexed { index, bill ->
@@ -413,65 +446,32 @@ fun BillImportScreen(
                                         }
                                     }
 
-                                    // 导入资产（逻辑保持原样：同名同类型已存在则跳过）
-                                    importProgress = 0.72f to "导入资产…"
-                                    parsedAssets.forEach { asset ->
-                                        val existing = viewModel.allUserAssets.value.find {
-                                            it.name == asset.assetName && it.type.label == asset.assetType
-                                        }
-                                        if (existing == null) {
-                                            val assetType = UserAssetType.entries.find { it.label == asset.assetType } ?: UserAssetType.OTHER
-                                            viewModel.addUserAsset(
-                                                UserAsset(
-                                                    name = asset.assetName,
-                                                    type = assetType,
-                                                    currentValue = asset.currentValue,
-                                                    note = asset.note,
-                                                    createdAt = asset.createdAt,
-                                                    lastUpdated = asset.lastUpdated
-                                                )
-                                            )
-                                            assetImported++
-                                            assetSubmitted++
-                                        }
-                                    }
+                                    // 资产/流转交给 AssetImportBinder：快照取仓库 Flow 首帧（不是可能滞后的
+                                    // StateFlow.value），资产插入 await 到行 ID 才继续，流转仅在名称唯一时绑定，
+                                    // 缺失/歧义分别计数并在完成提示里告知用户。
+                                    val port = object : AssetImportPort {
+                                        override suspend fun LoadAssetsSnapshot(): List<UserAsset> =
+                                            viewModel.loadUserAssetsSnapshot()
 
-                                    // 导入流转（带去重，逻辑保持原样）
-                                    importProgress = 0.85f to "导入流转…"
-                                    parsedFlows.forEach { flow ->
-                                        val matchedAsset = viewModel.allUserAssets.value.find { it.name == flow.assetName }
-                                        if (matchedAsset != null) {
-                                            val flowType = AssetFlowType.entries.find { it.label == flow.flowType } ?: AssetFlowType.INCREASE
-                                            val inserted = viewModel.importAssetFlowSkipDuplicates(
-                                                AssetFlow(
-                                                    assetId = matchedAsset.id,
-                                                    assetName = flow.assetName,
-                                                    flowType = flowType,
-                                                    amount = flow.amount,
-                                                    newValue = flow.newValue,
-                                                    note = flow.note,
-                                                    date = flow.date,
-                                                    uuid = flow.uuid
-                                                )
-                                            )
-                                            if (inserted) {
-                                                flowImported++
-                                                flowWritten++
-                                            } else {
-                                                flowSkipped++
-                                            }
-                                        }
+                                        override suspend fun InsertAsset(asset: UserAsset): Long =
+                                            viewModel.importUserAssetAwaitingId(asset)
+
+                                        override suspend fun ImportFlowSkipDuplicates(flow: AssetFlow): Boolean =
+                                            viewModel.importAssetFlowSkipDuplicates(flow)
                                     }
+                                    assetCounts = AssetImportBinder(port).Import(
+                                        assets = parsedAssets,
+                                        flows = parsedFlows,
+                                        onPhase = { fraction, message -> importProgress = fraction to message },
+                                        onCounts = { assetCounts = it },
+                                    )
 
                                     importProgress = 1f to "完成"
-                                    val summary = buildString {
-                                        append("已导入 $imported 条账单")
-                                        if (skipped > 0) append("，跳过 $skipped 条重复")
-                                        if (assetImported > 0) append("，${assetImported}项资产")
-                                        if (flowImported > 0) append("，${flowImported}条流转")
-                                        if (flowSkipped > 0) append("，跳过 $flowSkipped 条重复流转")
-                                    }
-                                    Toast.makeText(context, summary, Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        DescribeImportResult(imported, skipped, assetCounts),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                     // 成功路径：门闩一直持有到导航完成，转场瞬间不会再次触发导入；
                                     // 不放行返回，避免“进度卡还在、导航还没发生”时逃逸。
                                     onBack()
@@ -485,9 +485,15 @@ fun BillImportScreen(
                                     importFailure = buildString {
                                         append("已写入的数据保留，不会回滚。")
                                         append("本次已写入 $billWritten 条账单")
-                                        if (assetSubmitted > 0) append("、已提交 $assetSubmitted 项资产写入")
-                                        if (flowWritten > 0) append("、已写入 $flowWritten 条流转")
+                                        if (assetCounts.assetInserted > 0) append("、已写入 ${assetCounts.assetInserted} 项资产")
+                                        if (assetCounts.flowImported > 0) append("、已写入 ${assetCounts.flowImported} 条流转")
                                         append("，其余记录未写入。")
+                                        if (assetCounts.flowUnbound > 0) {
+                                            append(
+                                                "另有 ${assetCounts.flowMissingAsset} 条流转未找到资产、" +
+                                                    "${assetCounts.flowAmbiguousAsset} 条因资产重名未绑定。"
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -508,7 +514,7 @@ fun BillImportScreen(
                     elevation = null
                 ) {
                     Text(
-                        "确认并导入 (${parsedBills.size})",
+                        "确认并导入 ($parsedTotal)",
                         style = LiquidType.BarTitle,
                         maxLines = 1
                     )
@@ -519,7 +525,7 @@ fun BillImportScreen(
     }
 
     // Empty state (only show after we've tried parsing but got nothing, or user hasn't selected)
-    if (!showFormatDialog && !isParsing && parsedBills.isEmpty()) {
+    if (!showFormatDialog && !isParsing && parsedTotal == 0) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -539,7 +545,7 @@ fun BillImportScreen(
                 ) {
                     SettingsLeadingIcon(Icons.Default.Warning)
                     Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
-                    Text("未识别到账单数据", style = LiquidType.CardTitle, color = scheme.onSurface)
+                    Text("未识别到可导入记录", style = LiquidType.CardTitle, color = scheme.onSurface)
                     Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
                     Box(
                         modifier = Modifier
@@ -782,5 +788,158 @@ private fun ImportFormatOption(icon: ImageVector, label: String, onClick: () -> 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+
+/** 结果页头部的分项计数：只列非零项，避免“0 条流转”这类噪音。 */
+private fun DescribeParsedCounts(bills: Int, assets: Int, flows: Int): String {
+    val parts = mutableListOf<String>()
+    if (bills > 0) parts.add("账单 $bills 条")
+    if (assets > 0) parts.add("资产 $assets 项")
+    if (flows > 0) parts.add("流转 $flows 条")
+    return if (parts.isEmpty()) "请确认后点击导入" else parts.joinToString(" · ") + " · 确认后导入"
+}
+
+/** 结果列表里的小节标题：与卡片同宽，字阶 Caption，避免和卡片标题抢层级。 */
+@Composable
+private fun ParsedSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = LiquidType.Caption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+    )
+}
+
+/**
+ * 资产预览卡：类型显示回退后的真实枚举标签，
+ * 历史导出里的旧标签（房产/车辆/数字资产等）也能和导入结果对上号。
+ */
+@Composable
+private fun ParsedAssetCard(asset: BillImporter.ParsedAssetData) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val tileShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = asset.assetName,
+                        style = LiquidType.BarTitle,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(tileShape)
+                            .background(palette.brand.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = ResolveUserAssetType(asset.assetType).label,
+                            style = LiquidType.Chip,
+                            color = palette.brand
+                        )
+                    }
+                }
+                if (asset.note.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = asset.note,
+                        style = LiquidType.Body,
+                        color = scheme.onSurface
+                    )
+                }
+            }
+            Text(
+                text = "¥${amountFormat.format(asset.currentValue)}",
+                style = LiquidType.BarTitle.tabularNumbers(),
+                color = scheme.onSurface
+            )
+        }
+    }
+}
+
+/** 流转预览卡：显示变动类型与变动后价值，便于在导入前核对绑定目标。 */
+@Composable
+private fun ParsedFlowCard(flow: BillImporter.ParsedFlowData) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    val scheme = MaterialTheme.colorScheme
+    val flowType = ResolveAssetFlowType(flow.flowType)
+    val dateText = remember(flow.date) {
+        java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(java.util.Date(flow.date))
+    }
+
+    LiquidCard(
+        modifier = Modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Sm,
+        isDark = isDark
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = flow.assetName,
+                        style = LiquidType.BarTitle,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                            .background(palette.brand.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = flowType.label,
+                            style = LiquidType.Chip,
+                            color = palette.brand
+                        )
+                    }
+                }
+                if (flow.note.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = flow.note,
+                        style = LiquidType.Body,
+                        color = scheme.onSurface
+                    )
+                }
+                Text(
+                    text = "$dateText · 变动后 ${amountFormat.format(flow.newValue)}",
+                    style = LiquidType.Caption.tabularNumbers(),
+                    color = scheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = (if (flowType == AssetFlowType.DECREASE) "-" else "+") +
+                    amountFormat.format(flow.amount),
+                style = LiquidType.BarTitle.tabularNumbers(),
+                color = if (flowType == AssetFlowType.DECREASE) palette.expense else palette.income
+            )
+        }
     }
 }
