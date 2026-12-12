@@ -20,6 +20,7 @@ import com.inkqilin.ledger.service.AiAlert
 import com.inkqilin.ledger.service.AiAnalysisResult
 import com.inkqilin.ledger.util.DEFAULT_EXPENSE_COLOR_HEX
 import com.inkqilin.ledger.util.DEFAULT_INCOME_COLOR_HEX
+import com.inkqilin.ledger.util.BillImporter
 import com.inkqilin.ledger.util.ExcelImporter
 import com.inkqilin.ledger.util.AiDataRange
 import com.inkqilin.ledger.util.AppMode
@@ -781,6 +782,61 @@ class TransactionViewModel(
     /** 导入流转时去重 */
     suspend fun importAssetFlowSkipDuplicates(flow: AssetFlow): Boolean =
         assetFlows.ImportSkipDuplicates(flow)
+
+    // --- 账单导入（账单 + 资产 + 流转）---
+
+    /**
+     * 账单导入执行器：跑在 viewModelScope 上，旋转屏幕 / Activity 重建都不会取消写入协程。
+     * 门闩、进度、失败与完成状态全部在 ViewModel 里，屏幕只观察渲染，不再持有一份本地状态。
+     */
+    private val billImport = BillImportController(
+        scope = viewModelScope,
+        importBill = { bill ->
+            importTransactionSkipDuplicates(
+                Transaction(
+                    amount = bill.amount,
+                    note = bill.note,
+                    category = bill.category,
+                    type = bill.type,
+                    date = bill.date.time,
+                    currency = "CNY",
+                    uuid = bill.uuid
+                )
+            )
+        },
+        assetPort = object : AssetImportPort {
+            override suspend fun LoadAssetsSnapshot(): List<UserAsset> = loadUserAssetsSnapshot()
+
+            override suspend fun InsertAsset(asset: UserAsset): Long = importUserAssetAwaitingId(asset)
+
+            override suspend fun ImportFlowSkipDuplicates(flow: AssetFlow): Boolean =
+                importAssetFlowSkipDuplicates(flow)
+        },
+        logError = { Log.e("BillImport", "导入中断", it) },
+    )
+
+    /** 导入只读状态：Idle / Running(fraction, message) / Failed(text) / Done(summary)。 */
+    val billImportState: StateFlow<BillImportState> = billImport.state
+
+    /**
+     * 启动导入。门闩在 ViewModel：重复调用（连点 / 重组 / 旋转后再次触发）无操作。
+     * @return false 表示被门闩拦下，本次没有启动任何写入。
+     */
+    fun startImport(
+        parsedBills: List<BillImporter.ParsedBill>,
+        parsedAssets: List<BillImporter.ParsedAssetData>,
+        parsedFlows: List<BillImporter.ParsedFlowData>,
+    ): Boolean = billImport.Start(parsedBills, parsedAssets, parsedFlows) != null
+
+    /** 消费 Done 的一次性导航返回；第二次起返回 false，旋转重建不会重复返回。 */
+    fun consumeImportDone(): Boolean = billImport.ConsumeDone()
+
+
+    /**
+     * 新一次进入导入页（不是旋转重建）时调用：上次导入已成功完成则解锁，允许下一批导入。
+     * 写入中或中断态不受影响（旋转不取消写入，中断后继续锁定）。
+     */
+    fun onBillImportScreenEntered() = billImport.BeginSession()
 
     /** 为存量流转记录补齐 UUID */
     fun backfillAssetFlowUuids() = assetFlows.BackfillUuids()

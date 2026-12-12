@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,10 +37,7 @@ import com.inkqilin.ledger.data.AssetFlowType
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
-import com.inkqilin.ledger.ui.AssetImportBinder
-import com.inkqilin.ledger.ui.AssetImportCounts
-import com.inkqilin.ledger.ui.AssetImportPort
-import com.inkqilin.ledger.ui.DescribeImportResult
+import com.inkqilin.ledger.ui.BillImportState
 import com.inkqilin.ledger.ui.ResolveAssetFlowType
 import com.inkqilin.ledger.ui.ResolveUserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
@@ -53,12 +51,10 @@ import com.inkqilin.ledger.ui.theme.LiquidSpace
 import com.inkqilin.ledger.ui.theme.LiquidType
 import com.inkqilin.ledger.ui.theme.tabularNumbers
 import com.inkqilin.ledger.util.BillImporter
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.*
-import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +77,6 @@ fun BillImportScreen(
     var parsedAssets by remember { mutableStateOf<List<BillImporter.ParsedAssetData>>(emptyList()) }
     var parsedFlows by remember { mutableStateOf<List<BillImporter.ParsedFlowData>>(emptyList()) }
     var isParsing by remember { mutableStateOf(false) }
-    var importProgress by remember { mutableStateOf<Pair<Float, String>?>(null) }
     var showFormatDialog by remember { mutableStateOf(true) }
     var selectedFormat by remember { mutableStateOf<String?>(null) }
 
@@ -92,15 +87,16 @@ fun BillImportScreen(
     val parsedFlowCount = parsedFlows.size
     val parsedTotal = parsedBillCount + parsedAssetCount + parsedFlowCount
 
-    // 导入门闩：点击瞬间同步抢占，保证连点/重组不会启动第二个写入协程。
-    // 写入非事务，一旦开始就绝不释放（成功持有到导航完成；中断后本页锁定、只能退出核对）。
-    val importGate = remember { AtomicBoolean(false) }
-    var importGateHeld by remember { mutableStateOf(false) }
+    // 导入状态由 ViewModel 持有（viewModelScope）：旋转屏幕 / Activity 重建后继续显示同一进度，
+    // 且本页只观察不触发，重建不会重新启动导入。门闩同样在 ViewModel，重复 start 无操作。
+    val importState by viewModel.billImportState.collectAsState()
+    val importRunning = importState is BillImportState.Running
     // 非 null = 导入中断，可能已部分落库：界面必须明示“未回滚”，且不提供本页重试。
-    var importFailure by remember { mutableStateOf<String?>(null) }
-    val importBackBlocked = importGateHeld && importFailure == null
+    val failureText = (importState as? BillImportState.Failed)?.text
+    // 写入期拦截系统/顶栏返回：中途退出会让“已写入/未写入”无法对账。
+    val importBackBlocked = importRunning
 
-    // 写入期间吞掉系统返回：中途退出会让“已写入/未写入”无法对账。
+    // 写入期间吞掉系统返回。
     BackHandler(enabled = importBackBlocked) { }
 
     // 顶栏返回同样在写入期间被消费；空闲或中断态正常返回（中断态需要用户退出核对）。
@@ -109,6 +105,27 @@ fun BillImportScreen(
     DisposableEffect(customBackAction) {
         customBackAction?.value = { if (!latestBackBlocked) latestOnBack() }
         onDispose { customBackAction?.value = null }
+    }
+
+    // 只有真正的新一次进入（而不是旋转重建）才允许清掉上一次导入的完成态。
+    // rememberSaveable 的值在配置变更后被恢复为 true，因此旋转不会走到重置分支，
+    // Done 仍会由下面的效应消费并导航；重新进入本页时则复位为 Idle，可以导入下一批。
+    var importSessionStarted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!importSessionStarted) {
+            importSessionStarted = true
+            viewModel.onBillImportScreenEntered()
+        }
+    }
+
+    // 完成态只消费一次：旋转重建会重新订阅同一 Done 状态，但消费标志在 ViewModel，
+    // 所以第二次不会再触发返回（否则会连退两页）。
+    LaunchedEffect(importState) {
+        val done = importState as? BillImportState.Done ?: return@LaunchedEffect
+        // 第二次（旋转重建或重新进入）不再导航；重新进入的空闲复位由 BeginSession 负责。
+        if (!viewModel.consumeImportDone()) return@LaunchedEffect
+        Toast.makeText(context, done.summary, Toast.LENGTH_SHORT).show()
+        latestOnBack()
     }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -156,7 +173,10 @@ fun BillImportScreen(
     }
 
     // Format picker dialog
-    if (showFormatDialog && parsedTotal == 0) {
+    // 旋转重建会丢掉页面内的解析结果（parsedTotal 归零），但导入状态在 ViewModel 里仍然有效：
+    // 此时必须优先显示进度/失败/完成，否则对话框会把仍在进行的导入盖住。
+    val importBusy = importState !is BillImportState.Idle
+    if (showFormatDialog && parsedTotal == 0 && !importBusy) {
 
         AppleAlertDialog(
             onDismissRequest = { showFormatDialog = false; onBack() },
@@ -208,7 +228,6 @@ fun BillImportScreen(
 
     // 中断态：写入非事务，必须明确“已写入的数据保留、不会回滚”，并锁死本页重试入口，
     // 否则无 UUID 的账单在重试时会被再次插入，造成重复入账。
-    val failureText = importFailure
     if (failureText != null) {
         Box(
             modifier = Modifier
@@ -268,9 +287,12 @@ fun BillImportScreen(
         return
     }
 
-    // Loading state
-    if (isParsing || importProgress != null) {
-        val (fraction, message) = importProgress ?: (0f to "正在解析账单...")
+    // Loading state：解析中或导入中。导入进度来自 ViewModel，旋转重建后从同一份状态继续渲染。
+    val running = importState as? BillImportState.Running
+    val importDone = importState as? BillImportState.Done
+    if (isParsing || running != null || importDone != null) {
+        val fraction = running?.fraction ?: if (importDone != null) 1f else 0f
+        val message = running?.message ?: if (importDone != null) "完成" else "正在解析账单..."
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -291,7 +313,7 @@ fun BillImportScreen(
                     SettingsLeadingIcon(Icons.Default.Refresh)
                     Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
                     Text(
-                        if (importProgress != null) "正在导入" else "操作已确认",
+                        if (running != null || importDone != null) "正在导入" else "操作已确认",
                         style = LiquidType.DisplayM,
                         color = scheme.onSurface
                     )
@@ -301,7 +323,7 @@ fun BillImportScreen(
                         style = LiquidType.Body,
                         color = scheme.onSurfaceVariant
                     )
-                    if (importProgress != null) {
+                    if (running != null || importDone != null) {
                         Spacer(modifier = Modifier.height(16.dp))
                         LinearProgressIndicator(
                             progress = { fraction.coerceIn(0f, 1f) },
@@ -423,95 +445,12 @@ fun BillImportScreen(
                 val confirmShape = remember { RoundedCornerShape(26.dp) }
                 Button(
                     onClick = {
-                        // 关键：先同步抢占门闩，再启动协程。连点或重组不会产生第二个写入协程。
-                        if (importGate.compareAndSet(false, true)) {
-                            importGateHeld = true
-                            importProgress = 0f to "准备导入…"
-                            scope.launch {
-                                var imported = 0
-                                var skipped = 0
-                                var billWritten = 0
-                                // 资产/流转的累计计数随每次写入刷新：中途失败时拿最后一份对账，
-                                // 这样“已写入 N 项资产 / N 条流转”是真实落库数，不再是提交数。
-                                var assetCounts = AssetImportCounts()
-                                try {
-                                    val billTotal = parsedBills.size.coerceAtLeast(1)
-                                    parsedBills.forEachIndexed { index, bill ->
-                                        val inserted = viewModel.importTransactionSkipDuplicates(
-                                            Transaction(
-                                                amount = bill.amount,
-                                                note = bill.note,
-                                                category = bill.category,
-                                                type = bill.type,
-                                                date = bill.date.time,
-                                                currency = "CNY",
-                                                uuid = bill.uuid
-                                            )
-                                        )
-                                        if (inserted) {
-                                            imported++
-                                            billWritten++
-                                        } else {
-                                            skipped++
-                                        }
-                                        if (index % 20 == 0 || index == parsedBills.lastIndex) {
-                                            importProgress = (index + 1).toFloat() / billTotal * 0.7f to
-                                                "导入账单 ${index + 1} / $billTotal"
-                                        }
-                                    }
-
-                                    // 资产/流转交给 AssetImportBinder：快照取仓库 Flow 首帧（不是可能滞后的
-                                    // StateFlow.value），资产插入 await 到行 ID 才继续，流转仅在名称唯一时绑定，
-                                    // 缺失/歧义分别计数并在完成提示里告知用户。
-                                    val port = object : AssetImportPort {
-                                        override suspend fun LoadAssetsSnapshot(): List<UserAsset> =
-                                            viewModel.loadUserAssetsSnapshot()
-
-                                        override suspend fun InsertAsset(asset: UserAsset): Long =
-                                            viewModel.importUserAssetAwaitingId(asset)
-
-                                        override suspend fun ImportFlowSkipDuplicates(flow: AssetFlow): Boolean =
-                                            viewModel.importAssetFlowSkipDuplicates(flow)
-                                    }
-                                    assetCounts = AssetImportBinder(port).Import(
-                                        assets = parsedAssets,
-                                        flows = parsedFlows,
-                                        onPhase = { fraction, message -> importProgress = fraction to message },
-                                        onCounts = { assetCounts = it },
-                                    )
-
-                                    importProgress = 1f to "完成"
-                                    Toast.makeText(
-                                        context,
-                                        DescribeImportResult(imported, skipped, assetCounts),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    // 成功路径：门闩一直持有到导航完成，转场瞬间不会再次触发导入；
-                                    // 不放行返回，避免“进度卡还在、导航还没发生”时逃逸。
-                                    onBack()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    // 写入非事务：已落库的行不会回滚。这里绝不提示“已回滚”，
-                                    // 也不提供本页重试（无 UUID 的账单重试会重复入账）。
-                                    android.util.Log.e("BillImport", "导入中断", e)
-                                    importProgress = null
-                                    importFailure = buildString {
-                                        append("已写入的数据保留，不会回滚。")
-                                        append("本次已写入 $billWritten 条账单")
-                                        if (assetCounts.assetInserted > 0) append("、已写入 ${assetCounts.assetInserted} 项资产")
-                                        if (assetCounts.flowImported > 0) append("、已写入 ${assetCounts.flowImported} 条流转")
-                                        append("，其余记录未写入。")
-                                        if (assetCounts.flowUnbound > 0) {
-                                            append(
-                                                "另有 ${assetCounts.flowMissingAsset} 条流转未找到资产、" +
-                                                    "${assetCounts.flowAmbiguousAsset} 条因资产重名未绑定。"
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        // 门闩与执行都在 ViewModel：连点 / 重组 / 旋转后重建都不会产生第二个写入协程。
+                        viewModel.startImport(
+                            parsedBills = parsedBills,
+                            parsedAssets = parsedAssets,
+                            parsedFlows = parsedFlows,
+                        )
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -539,7 +478,7 @@ fun BillImportScreen(
     }
 
     // Empty state (only show after we've tried parsing but got nothing, or user hasn't selected)
-    if (!showFormatDialog && !isParsing && parsedTotal == 0) {
+    if (!showFormatDialog && !isParsing && parsedTotal == 0 && !importBusy) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
