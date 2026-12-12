@@ -76,7 +76,7 @@
 - [ ] 实际云备份/OCR 请求与有数据的识别结果编辑待验。
 - [x] 全新模拟器亮色五项底栏、相册空态、人情统计空态和月详情已复验，证据为 verify/r19-*.png。
 - [x] 独立模拟器通过正常入口创建 ¥12 餐饮支出，首页及统计页显示一致。创建未加密本地备份并执行恢复，重启后仍显示该笔支出。证据为 verify/r21-populated-home.png、r21-populated-statistics.png、r21-local-backup-created.png、r21-local-backup-restored.png。
-- [ ] 已有数据下的相册选择态待验。
+- [x] 离线隔离 Pixel 6 通过系统图片选择器导入三张合成照片，验证长按进入多选、追加选择、全选、取消全选后保留工具条、取消最后一项后退出。批量删除弹窗取消后仍保留三项选择，确认删除后恢复空态，应用内照片目录清空。新增 10 项多选状态单测。证据为 `verify/r37-album-selection.png`。
 - [x] OCR 配置页顶栏已在当前安装版本复验为「OCR API 配置」，证据为 verify/r21-ocr-title-light.png。
 - [x] 离线隔离 Pixel 6 复验 AI 配置页。API Key、Base URL、Model Name 字段及保存入口可见，测试未填写或保存凭据。截图为 `verify/r36-ai-config-offline.png`。
 - [x] 同一模拟器以合成 CSV 验证单条识别、预览编辑、取消后首页保持空账本、确认导入后首页出现该笔记录。修复导入页顶栏回落显示应用名的问题，重装确认标题为「导入账单」。截图为 `verify/r36-import-preview-offline.png`。

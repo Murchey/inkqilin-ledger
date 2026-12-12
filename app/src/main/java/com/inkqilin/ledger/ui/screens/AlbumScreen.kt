@@ -114,8 +114,10 @@ fun AlbumScreen(
         onDispose { viewModel.setAlbumInteracting(false) }
     }
 
-    var isSelectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    // 多选状态收敛为单一不可变状态，转换逻辑见 AlbumSelectionState（纯函数，可 JVM 单测）
+    var selection by remember { mutableStateOf(AlbumSelectionState()) }
+    val isSelectionMode = selection.isSelecting
+    val selectedIds = selection.selectedIds
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
 
     var showPolaroid by remember { mutableStateOf(false) }
@@ -343,10 +345,7 @@ fun AlbumScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(color = palette.brand.copy(alpha = 0.14f), shape = CircleShape)
-                                .clickable {
-                                    isSelectionMode = false
-                                    selectedIds = emptySet()
-                                },
+                                .clickable { selection = selection.Reset() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -369,13 +368,7 @@ fun AlbumScreen(
                         val selectAllShape = remember { RoundedCornerShape(26.dp) }
                         val selectAllInteractionSource = remember { MutableInteractionSource() }
                         Button(
-                            onClick = {
-                                selectedIds = if (selectedIds.size == photos.size) {
-                                    emptySet()
-                                } else {
-                                    photos.map { it.id }.toSet()
-                                }
-                            },
+                            onClick = { selection = selection.ToggleSelectAll(photos.map { it.id }) },
                             modifier = Modifier
                                 .height(52.dp)
                                 .clip(selectAllShape)
@@ -477,22 +470,12 @@ fun AlbumScreen(
                             isSelected = selectedIds.contains(photo.id),
                             onClick = {
                                 if (isSelectionMode) {
-                                    selectedIds = if (selectedIds.contains(photo.id)) {
-                                        selectedIds - photo.id
-                                    } else {
-                                        selectedIds + photo.id
-                                    }
-                                    if (selectedIds.isEmpty()) isSelectionMode = false
+                                    selection = selection.Toggle(photo.id)
                                 } else {
                                     selectedPhoto = photo
                                 }
                             },
-                            onLongClick = {
-                                if (!isSelectionMode) {
-                                    isSelectionMode = true
-                                    selectedIds = setOf(photo.id)
-                                }
-                            }
+                            onLongClick = { selection = selection.LongPress(photo.id) }
                         )
                     }
                 }
@@ -552,8 +535,7 @@ fun AlbumScreen(
                         selectedIds.forEach { id ->
                             photos.find { it.id == id }?.let { viewModel.deleteAlbumPhoto(it, context = context) }
                         }
-                        selectedIds = emptySet()
-                        isSelectionMode = false
+                        selection = selection.Reset()
                         showBatchDeleteConfirm = false
                     }
                 )
