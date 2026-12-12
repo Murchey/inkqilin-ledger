@@ -104,6 +104,11 @@
 - [x] 隔离 Pixel 6 设为 720×1600 / density 320（360dp 宽），通过正常入口新增合成联系人 R34Fixture，输入金额 42.80 与备注 R34_keyboard_note。备注键盘开启时字段可见，向表单顶部滚动可达保存按钮；保存后列表中联系人、金额与备注均可见。证据为 `verify/r34-renqing-note-keyboard.png`、`verify/r34-renqing-narrow-saved.png`。仅验证此屏宽与默认字号，其他窄屏及大字号尚未覆盖。
 - [x] 离线隔离 Pixel 6 在 320dp 宽、font_scale=1.3 下，以合成资产 R35Asset（CNY 100）验证资产统计卡显示与点击进入资产管理。临时切智能版验证本地财务评分70分、展开详情及列表尾项可完整滚至底栏上方。证据为 `verify/r35-stats-320dp-font130.png`、`verify/r35-score-320dp-font130.png`、`verify/r35-stats-bottom-320dp-font130.png`。测试后恢复基础版、系统字号与分辨率。仅覆盖小额单资产和本地评分，长金额、多资产类型与远端 AI 评分分支待验。
 
+## 暗色一致性复验（2026-12-12）
+
+- [x] 隔离 Pixel 6 暗色导入预览：像素采样页面底为 #0B0B0F、卡片为 #15171C，主色仅这两层中性色加品牌色与语义色，无渐变/高光。证据为 `verify/r41-import-preview-dark.png`。
+- [x] Redmi 真机切系统深色后复验首页、统计、周期账单：页面底同为 #0B0B0F、卡片同为 #15171C，语义色（支出橙、收支红绿）保留。真机截图含实际金额，仅存于本地忽略目录，未提交。复验后已将系统深色模式恢复为关闭。
+
 ## 外部 GUI 干扰（重要）
 
 2026-12-09 18:58，**GitHub Desktop 切换分支时自动 stash 并 reset 了工作区**，把所有未提交改动和未跟踪截图清空（reflog：`checkout: moving from redesign/liquid-ink to main` + `reset`）。
