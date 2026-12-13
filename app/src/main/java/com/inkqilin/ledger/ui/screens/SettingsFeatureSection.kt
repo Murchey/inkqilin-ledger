@@ -56,7 +56,6 @@ internal fun SettingsFeatureSection(
     onNavigateToKeywordCategoryManagement: () -> Unit,
     onNavigateToContactManagement: () -> Unit,
     onNavigateToCurrencyManagement: () -> Unit,
-    onNavigateToAIConfig: () -> Unit,
     onNavigateToOCRConfig: () -> Unit,
     onSendTestNotification: () -> Unit,
     ocrApiKey: String,

@@ -209,9 +209,6 @@ internal fun MainNavGraph(
                             onNavigateToCurrencyManagement = {
                                 navController.navigateSingle("currency_management")
                             },
-                            onNavigateToAIConfig = {
-                                navController.navigateSingle("ai_config")
-                            },
                             onNavigateToOCRConfig = {
                                 navController.navigateSingle("ocr_config")
                             },

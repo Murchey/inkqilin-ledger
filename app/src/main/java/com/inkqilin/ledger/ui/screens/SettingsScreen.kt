@@ -60,7 +60,7 @@ fun SettingsScreen(
     onNavigateToKeywordCategoryManagement: () -> Unit = {},
     onNavigateToContactManagement: () -> Unit = {},
     onNavigateToCurrencyManagement: () -> Unit = {},
-    onNavigateToAIConfig: () -> Unit = {},
+
     onNavigateToOCRConfig: () -> Unit = {},
     onNavigateToBillImport: () -> Unit = {},
     onNavigateToCloudBackup: () -> Unit = {}
@@ -100,10 +100,10 @@ fun SettingsScreen(
     val importProgress by viewModel.excelProgress.collectAsState()
     var exportFormat by remember { mutableStateOf(ExportFormat.EXCEL) }
     val harmonyCompatMode by viewModel.harmonyCompatMode.collectAsState()
-    val aiApiKey by viewModel.aiApiKey.collectAsState()
+
     val ocrApiKey by viewModel.ocrApiKey.collectAsState()
     val appMode by viewModel.appMode.collectAsState()
-    val aiDataRange by viewModel.aiDataRange.collectAsState()
+
 
     var exportTimeRange by remember { mutableStateOf(ExportTimeRange.ALL) }
     var exportStartDate by remember { mutableLongStateOf(
@@ -304,53 +304,44 @@ fun SettingsScreen(
                     colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
+                // 智能版（AI 分析）当前停用：保留说明，但整行不可点、不可选，避免进入半成品功能。
                 ListItem(
                     headlineContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("智能版", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (appMode == AppMode.SMART) FontWeight.Bold else FontWeight.Normal)
+                            Text(
+                                "智能版",
+                                style = LiquidType.ListTitle,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                                fontWeight = FontWeight.Normal
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
-                                    text = "AI",
+                                    text = "已停用",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     },
-                    supportingContent = { Text("软件会主动采集分析收入、支出习惯", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    leadingContent = {
-                        RadioButton(
-                            selected = appMode == AppMode.SMART,
-                            onClick = { viewModel.setAppMode(AppMode.SMART) }
+                    supportingContent = {
+                        Text(
+                            "AI 分析暂不可用，当前版本仅提供基础版功能",
+                            style = LiquidType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { viewModel.setAppMode(AppMode.SMART) },
+                    leadingContent = {
+                        RadioButton(selected = false, onClick = null, enabled = false)
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
                     colors = settingsListItemColors()
                 )
-                if (appMode == AppMode.SMART) {
-                    Spacer(modifier = Modifier.height(0.5.dp))
-                    ListItem(
-                        headlineContent = { Text("AI 分析配置", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = {
-                            Text(
-                                if (aiApiKey.isBlank()) "未配置 API Key，点击配置"
-                                else "数据范围：${aiDataRange.label}",
-                                style = LiquidType.Caption,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
-                        trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToAIConfig() },
-                        colors = settingsListItemColors()
-                    )
-                }
             }
         }
         }
@@ -418,7 +409,7 @@ fun SettingsScreen(
             onNavigateToKeywordCategoryManagement = onNavigateToKeywordCategoryManagement,
             onNavigateToContactManagement = onNavigateToContactManagement,
             onNavigateToCurrencyManagement = onNavigateToCurrencyManagement,
-            onNavigateToAIConfig = onNavigateToAIConfig,
+
             onNavigateToOCRConfig = onNavigateToOCRConfig,
             onSendTestNotification = ::sendTestNotification,
             ocrApiKey = ocrApiKey,

@@ -61,6 +61,22 @@ enum class AppMode {
     BASIC, SMART
 }
 
+/**
+ * 智能版（AI 分析）当前不随应用发布：入口隐藏，历史选择回落为基础版。
+ * 需要重新启用时把此常量改为 true，并恢复设置页的智能版入口。
+ */
+const val SmartModeAvailable: Boolean = false
+
+/** 把持久化的模式字符串收敛为当前可用的模式，非法值与已停用模式都回落基础版。 */
+fun NormalizeAppMode(stored: String?): AppMode {
+    if (!SmartModeAvailable) return AppMode.BASIC
+    return try {
+        stored?.let { AppMode.valueOf(it) } ?: AppMode.BASIC
+    } catch (_: Exception) {
+        AppMode.BASIC
+    }
+}
+
 enum class AiDataRange(val label: String) {
     THIS_WEEK_AND_LAST("本周和上周"),
     TODAY_AND_YESTERDAY("本日和昨日"),
@@ -611,8 +627,7 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
     }
 
     val appMode: Flow<AppMode> = context.dataStore.data.map { preferences ->
-        val mode = preferences[APP_MODE_KEY] ?: AppMode.BASIC.name
-        try { AppMode.valueOf(mode) } catch (_: Exception) { AppMode.BASIC }
+        NormalizeAppMode(preferences[APP_MODE_KEY])
     }
 
     val aiDataRange: Flow<AiDataRange> = context.dataStore.data.map { preferences ->
@@ -816,8 +831,10 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
     }
 
     suspend fun setAppMode(mode: AppMode) {
+        // 智能版已停用：即使调用方传入 SMART，也只落库基础版，避免隐藏的 AI 入口被重新激活。
+        val stored = if (SmartModeAvailable) mode else AppMode.BASIC
         context.dataStore.edit { preferences ->
-            preferences[APP_MODE_KEY] = mode.name
+            preferences[APP_MODE_KEY] = stored.name
         }
     }
 
