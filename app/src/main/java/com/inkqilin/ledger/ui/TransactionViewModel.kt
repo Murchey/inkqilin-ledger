@@ -556,16 +556,18 @@ class TransactionViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), false
     )
 
+    // AI 配置会被非 Composable 路径读取（冷启动的每日分析），必须常驻订阅；
+    // WhileSubscribed 在没有界面收集时会回落到默认值，导致分析被误判为“未配置”。
     val aiApiKey: StateFlow<String> = themeManager.aiApiKey.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), ""
+        viewModelScope, SharingStarted.Eagerly, ""
     )
 
     val aiBaseUrl: StateFlow<String> = themeManager.aiBaseUrl.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), "https://api.openai.com/v1"
+        viewModelScope, SharingStarted.Eagerly, "https://api.openai.com/v1"
     )
 
     val aiModel: StateFlow<String> = themeManager.aiModel.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), "gpt-4o"
+        viewModelScope, SharingStarted.Eagerly, "gpt-4o"
     )
 
     fun setCheckUpdateEnabled(enabled: Boolean) {
@@ -633,7 +635,7 @@ class TransactionViewModel(
     }
 
     val aiDataRange: StateFlow<AiDataRange> = themeManager.aiDataRange.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), AiDataRange.THIS_WEEK_AND_LAST
+        viewModelScope, SharingStarted.Eagerly, AiDataRange.THIS_WEEK_AND_LAST
     )
 
     fun setAiDataRange(range: AiDataRange) {

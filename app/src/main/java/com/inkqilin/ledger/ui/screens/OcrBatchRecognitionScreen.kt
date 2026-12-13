@@ -231,6 +231,8 @@ fun OcrBatchRecognitionScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 主操作在列表最底部，必须避开系统导航栏；否则三键导航会压住「确认并导入」。
+                    .navigationBarsPadding()
                     .padding(horizontal = LiquidSpace.PagePadding)
                     .padding(top = 12.dp)
             ) {
