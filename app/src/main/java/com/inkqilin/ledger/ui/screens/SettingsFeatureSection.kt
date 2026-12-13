@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -226,7 +227,8 @@ internal fun SettingsFeatureSection(
                             } else {
                                 "自定义: $updateProxyUrl"
                             }
-                            Text(displayText, maxLines = 1, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // 代理地址较长：允许两行，避免 392dp 机型上只剩半截 URL 加省略号。
+                            Text(displayText, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
                         modifier = Modifier.heightIn(min = 56.dp).clickable { showProxyDropdown = true },
                         colors = settingsListItemColors()

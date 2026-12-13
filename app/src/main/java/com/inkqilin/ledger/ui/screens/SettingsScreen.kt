@@ -537,12 +537,14 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
                     headlineContent = { Text("下载账单模板", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("导出 Excel 模板，填写后可导入", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    // 右侧“下载”按钮会占去一列宽度，说明文字再长就会在 392dp 机型上只剩一个孤字换行。
+                    supportingContent = { Text("导出可填写的 Excel 模板", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     trailingContent = {
-                        TextButton(onClick = {
-                            templateLauncher.launch("墨麒麟账单模板.xlsx")
-                        }) {
+                        TextButton(
+                            onClick = { templateLauncher.launch("墨麒麟账单模板.xlsx") },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
                             Text("下载")
                         }
                     },
@@ -637,7 +639,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
                         headlineContent = { Text("导出联系人", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text("导出所有人情联系人列表", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        supportingContent = { Text("导出全部人情联系人", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.ExitToApp) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         colors = settingsListItemColors(),
