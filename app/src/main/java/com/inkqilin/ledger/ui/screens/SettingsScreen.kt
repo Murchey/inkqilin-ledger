@@ -300,7 +300,7 @@ fun SettingsScreen(
                             onClick = { viewModel.setAppMode(AppMode.BASIC) }
                         )
                     },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { viewModel.setAppMode(AppMode.BASIC) },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { viewModel.setAppMode(AppMode.BASIC) },
                     colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
@@ -384,7 +384,7 @@ fun SettingsScreen(
                     headlineContent = { Text("账单标签（类别）管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text("添加、修改或删除收支分类及人情标签", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToCategoryManagement() },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToCategoryManagement() },
                     colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
@@ -392,7 +392,7 @@ fun SettingsScreen(
                     headlineContent = { Text("备注自动识别关键词管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text("配置关键词自动选择账单分类", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Search) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToKeywordCategoryManagement() },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToKeywordCategoryManagement() },
                     colors = settingsListItemColors()
                 )
             }
@@ -432,7 +432,7 @@ fun SettingsScreen(
                     supportingContent = { Text("本地备份 / 腾讯云 COS 云备份，可恢复账本", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Lock) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToCloudBackup() },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToCloudBackup() },
                     colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
@@ -441,7 +441,7 @@ fun SettingsScreen(
                     supportingContent = { Text("查看相册/备份/缓存占用并清理", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { showStorageSheet = true },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { showStorageSheet = true },
                     colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
@@ -556,7 +556,7 @@ fun SettingsScreen(
                     headlineContent = { Text("导入账单", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text("支持本APP、微信、支付宝账单格式导入", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Add) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToBillImport() },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToBillImport() },
                     colors = settingsListItemColors()
                 )
                 if (renQingEnabled) {
@@ -565,7 +565,7 @@ fun SettingsScreen(
                         headlineContent = { Text("联系人管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = { Text("添加、编辑或删除人情联系人", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
-                        modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToContactManagement() },
+                        modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToContactManagement() },
                         colors = settingsListItemColors()
                     )
                     Spacer(modifier = Modifier.height(0.5.dp))
@@ -687,7 +687,7 @@ fun SettingsScreen(
                     supportingContent = { Text("版本、开源仓库与使用引导", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { showAboutSheet = true },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { showAboutSheet = true },
                     colors = settingsListItemColors()
                 )
             }

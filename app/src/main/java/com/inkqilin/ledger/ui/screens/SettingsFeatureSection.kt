@@ -146,7 +146,7 @@ internal fun SettingsFeatureSection(
                         headlineContent = { Text("币种卡片管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = { Text("添加、编辑或删除币种金额卡片", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
-                        modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToCurrencyManagement() },
+                        modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToCurrencyManagement() },
                         colors = settingsListItemColors()
                     )
                 }
@@ -190,7 +190,7 @@ internal fun SettingsFeatureSection(
                     headlineContent = { Text("更新检测仓库", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text("Gitee: $updateRepo", maxLines = 2, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Edit) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable {
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable {
                         updateRepoInput = updateRepo
                         showUpdateRepoDialog = true
                     },
@@ -201,7 +201,7 @@ internal fun SettingsFeatureSection(
                     headlineContent = { Text("GitHub 下载仓库", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text("GitHub: $githubRepo", maxLines = 2, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Share) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable {
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable {
                         githubRepoInput = githubRepo
                         showGithubRepoDialog = true
                     },
@@ -212,7 +212,7 @@ internal fun SettingsFeatureSection(
                     headlineContent = { Text("检查更新", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text("立即检测是否有新版本，有则弹出更新", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Refresh) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { viewModel.triggerManualUpdateCheck() },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { viewModel.triggerManualUpdateCheck() },
                     colors = settingsListItemColors()
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
@@ -230,7 +230,7 @@ internal fun SettingsFeatureSection(
                             // 代理地址较长：允许两行，避免 392dp 机型上只剩半截 URL 加省略号。
                             Text(displayText, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
-                        modifier = Modifier.heightIn(min = 56.dp).clickable { showProxyDropdown = true },
+                        modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { showProxyDropdown = true },
                         colors = settingsListItemColors()
                     )
                     DropdownMenu(
@@ -428,7 +428,7 @@ internal fun SettingsFeatureSection(
                         headlineContent = { Text("OCR 识别 API 配置", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = { Text(if (ocrApiKey.isEmpty()) "点击配置 API Key" else "已配置 API Key", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier.heightIn(min = 56.dp).clickable { onNavigateToOCRConfig() },
+                        modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToOCRConfig() },
                         colors = settingsListItemColors()
                     )
                 }

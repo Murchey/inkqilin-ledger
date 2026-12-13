@@ -156,7 +156,7 @@ internal fun SettingsDisplaySection(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { viewModel.toggleSettingsExpand("display_colors") },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { viewModel.toggleSettingsExpand("display_colors") },
                     colors = settingsListItemColors()
                 )
 
@@ -429,7 +429,7 @@ internal fun SettingsDisplaySection(
                     },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Star) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    modifier = Modifier.heightIn(min = 56.dp).clickable { onShowHomeBgSheet() },
+                    modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onShowHomeBgSheet() },
                     colors = settingsListItemColors()
                 )
             }

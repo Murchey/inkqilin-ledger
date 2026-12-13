@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
@@ -142,6 +143,17 @@ internal fun SettingsLeadingIcon(icon: ImageVector, contentDescription: String? 
         )
     }
 }
+
+/**
+ * 设置行统一按压态。
+ *
+ * 卡片本身是 24dp 圆角，而 ListItem 默认的波纹是直角矩形，按下时会在圆角卡里出现一块方形高亮。
+ * 这里把行的可点击区域与波纹一起裁成 14dp 圆角，形状与卡片协调，点击范围也与视觉一致。
+ */
+internal fun Modifier.settingsRowClickable(onClick: () -> Unit): Modifier =
+    this
+        .clip(RoundedCornerShape(LiquidRadius.Xs))
+        .clickable(role = Role.Button, onClick = onClick)
 
 /** 设置项 ListItem 配色：容器透明，让 LiquidCard 的玻璃材质透出来。 */
 @Composable
