@@ -45,15 +45,19 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     val cards = currencyCodes.ifEmpty { listOf("") }.map { "currency:" + it } + accounts.map { "bank:" + it.account.id }
     val index = cards.indexOf(selectedId).coerceAtLeast(0)
     val current = cards[index]
+    val currentIndex by rememberUpdatedState(index)
     val scope = rememberCoroutineScope()
-    var progress by remember(current, cards) { mutableFloatStateOf(0f) }
-    var direction by remember(current, cards) { mutableIntStateOf(1) }
-    var dragging by remember(current, cards) { mutableStateOf(false) }
-    var dragOffsetPx by remember(current, cards) { mutableFloatStateOf(0f) }
-    var offsetBlend by remember(current, cards) { mutableFloatStateOf(0f) }
-    var dragTilt by remember(current, cards) { mutableFloatStateOf(0f) }
-    var settleJob by remember(current, cards) { mutableStateOf<Job?>(null) }
-    DisposableEffect(current, cards) { onDispose { settleJob?.cancel() } }
+    // Keep gesture state alive through the pending selectedId update. Rebuilding it on
+    // current would cancel the handler and drop a quick second swipe during the animation.
+    var progress by remember { mutableFloatStateOf(0f) }
+    var progressOffset by remember { mutableFloatStateOf(0f) }
+    var direction by remember { mutableIntStateOf(1) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var offsetBlend by remember { mutableFloatStateOf(0f) }
+    var dragTilt by remember { mutableFloatStateOf(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(cards) { onDispose { settleJob?.cancel() } }
     val moving = dragging || settleJob?.isActive == true
     val layers = bankStackBackgroundLayers(cards.size)
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -65,7 +69,8 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     val heightPx = with(density) { faceHeight.toPx() }
     val stepPx = with(density) { layerStep.toPx() }
     val baseIndex = if (moving && direction < 0) (index - 1 + cards.size) % cards.size else index
-    val phase = if (moving && direction < 0) 1f - progress else progress
+    val travelProgress = (progress + progressOffset).coerceIn(0f, 1f)
+    val phase = if (moving && direction < 0) 1f - travelProgress else travelProgress
     fun settle(turn: Boolean, speed: Float = 0f) {
         val start = progress
         val target = if (turn) 1f else 0f
@@ -81,10 +86,13 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
         settleJob = scope.launch {
             animate(0f, 1f, animationSpec = tween(duration, easing = LinearOutSlowInEasing)) { value, _ ->
                 progress = start + (target - start) * value
+                progressOffset = progressOffset * (1f - value)
                 offsetBlend = 1f - value
             }
-            if (turn) selectedId = cards[(index + direction + cards.size) % cards.size]
+            if (turn) selectedId = cards[(currentIndex + direction + cards.size) % cards.size]
+            direction = 1
             progress = 0f
+            progressOffset = 0f
             dragOffsetPx = 0f
             offsetBlend = 0f
             dragTilt = 0f
@@ -105,41 +113,47 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                         CustomAccessibilityAction("下一张卡片") { if (!moving && cards.size > 1) { direction = 1; settle(true) }; true },
                     )
                 }
-                .pointerInput(cards, current, heightPx, stepPx) {
+                .pointerInput(cards, heightPx, stepPx) {
                     if (cards.size < 2) return@pointerInput
                     var distance = 0f
                     var originX = Float.NaN
+                    var latestDirection = direction
                     val velocity = VelocityTracker()
                     detectVerticalDragGestures(
-                        onDragStart = { offset -> distance = 0f; originX = offset.x; velocity.resetTracking() },
+                        onDragStart = { offset ->
+                            distance = 0f
+                            originX = offset.x
+                            latestDirection = direction
+                            velocity.resetTracking()
+                        },
                         onVerticalDrag = { change, amount ->
                             change.consume()
-                            if (settleJob?.isActive != true) {
-                                velocity.addPosition(change.uptimeMillis, change.position)
-                                if (originX.isNaN()) originX = change.position.x
-                                distance += amount
-                                direction = if (distance < 0f) 1 else -1
-                                // Beyond one card height the finger meets resistance instead of
-                                // dragging the card arbitrarily far off screen.
-                                val limit = size.height * 0.9f
-                                val overshoot = (abs(distance) - limit).coerceAtLeast(0f)
-                                val held = if (abs(distance) <= limit) abs(distance) else limit + overshoot * 0.35f
-                                dragOffsetPx = if (distance < 0f) -held else held
-                                dragTilt = ((change.position.x - originX) / size.width * 12f).coerceIn(-6f, 6f)
-                                offsetBlend = 1f
-                                dragging = true
-                                // Phase drives the other cards; the held card follows the finger directly.
-                                progress = 0.48f * held / (held + size.height * 0.6f)
+                            velocity.addPosition(change.uptimeMillis, change.position)
+                            if (originX.isNaN()) originX = change.position.x
+                            distance += amount
+                            val nextDirection = if (distance < 0f) 1 else -1
+                            if (nextDirection != latestDirection) {
+                                progressOffset = travelProgress - progress
+                                progress = 0f
                             }
+                            direction = nextDirection
+                            latestDirection = direction
+                            val limit = size.height * 0.9f
+                            val raw = abs(distance)
+                            val overshoot = (raw - limit).coerceAtLeast(0f)
+                            val held = if (raw <= limit) raw else limit + overshoot * 0.35f
+                            dragOffsetPx = if (distance < 0f) -held else held
+                            dragTilt = ((change.position.x - originX) / size.width * 12f).coerceIn(-6f, 6f)
+                            offsetBlend = 1f
+                            dragging = true
+                            progress = 0.48f * (held / limit).coerceIn(0f, 1f)
                         },
                         onDragEnd = {
-                            if (dragging && settleJob?.isActive != true) {
-                                val speed = -direction * velocity.calculateVelocity().y / size.height
-                                val fraction = abs(distance) / size.height
-                                settle(fraction >= 0.23f || (fraction >= 0.10f && speed >= 1.5f), speed)
-                            }
+                            val speed = -latestDirection * velocity.calculateVelocity().y / size.height
+                            val fraction = abs(distance) / size.height
+                            if (dragging) settle(fraction >= 0.23f || (fraction >= 0.06f && speed >= 1.2f), speed)
                         },
-                        onDragCancel = { if (dragging && settleJob?.isActive != true) settle(false) },
+                        onDragCancel = { if (dragging) settle(false) },
                     )
                 }
         ) {
@@ -151,8 +165,8 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                 val account = accounts.firstOrNull { "bank:" + it.account.id == id }
                 val fullFace = when (depth) {
                     0 -> 1f - ((phase - 0.5f) * 2f).coerceIn(0f, 1f)
-                    1 -> phase
-                    else -> 0f
+                    1 -> if (moving && direction > 0) phase else 0f
+                    else -> if (moving && direction > 0) phase else 0f
                 }
                 key(id) {
                     Box(

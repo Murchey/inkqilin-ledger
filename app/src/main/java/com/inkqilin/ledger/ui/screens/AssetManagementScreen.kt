@@ -61,6 +61,7 @@ import kotlin.math.roundToInt
 fun AssetManagementScreen(
     viewModel: TransactionViewModel,
     onBack: () -> Unit,
+    onEditBankAccount: (Long?) -> Unit = {},
     onUpdateTopBar: (String, (() -> Unit)?) -> Unit = { _, _ -> }
 ) {
     val allAssets by viewModel.allUserAssets.collectAsState()
@@ -134,7 +135,7 @@ fun AssetManagementScreen(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                item(key = "bank_accounts") { BankAccountsSection(viewModel, currencyList) }
+                item(key = "bank_accounts") { BankAccountsSection(viewModel, onEditBankAccount) }
                 if (allAssets.isEmpty()) item { Text("还没有其他资产记录", modifier = Modifier.padding(horizontal = 16.dp)) }
                 // 总资产卡片（多币种分行汇总，不跨币种直接相加）
                 if (allAssets.isNotEmpty()) item {

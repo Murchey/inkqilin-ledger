@@ -263,6 +263,7 @@ internal fun MainNavGraph(
                 AssetManagementScreen(
                     viewModel = viewModel,
                     onBack = { navController.popBackStack() },
+                    onEditBankAccount = { id -> navController.navigateSingle("bank_account_edit/" + (id ?: 0L)) },
                     onUpdateTopBar = { title, backAction ->
                         customTopBarTitle.value = title
                         customBackAction.value = backAction
@@ -274,6 +275,13 @@ internal fun MainNavGraph(
                         customBackAction.value = null
                     }
                 }
+            }
+            composable(
+                route = "bank_account_edit/{accountId}",
+                arguments = listOf(navArgument("accountId") { type = NavType.LongType; defaultValue = 0L })
+            ) { entry ->
+                val accountId = entry.arguments?.getLong("accountId")?.takeIf { it > 0L }
+                BankAccountEditScreen(viewModel, accountId, onDone = { navController.popBackStack() })
             }
             composable("ocr_batch_recognition") {
                 OcrBatchRecognitionScreen(

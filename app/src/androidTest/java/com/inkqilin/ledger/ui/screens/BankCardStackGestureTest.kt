@@ -81,6 +81,24 @@ class BankCardStackGestureTest {
         rule.onNodeWithText("上下滑动 · 1 / 3").assertExists()
     }
 
+    @Test fun fastSwipeMovesCardAndStackProportionallyToPointerDistance() {
+        showStack(3)
+        val stack = rule.onNode(hasStateDescription("第 1 张，共 3 张"))
+        val top = rule.onNodeWithTag("bank-stack-card-0", useUnmergedTree = true)
+        val back = rule.onNodeWithTag("bank-stack-card-1", useUnmergedTree = true)
+        val topStart = top.fetchSemanticsNode().boundsInRoot
+        val backStart = back.fetchSemanticsNode().boundsInRoot
+        val stackHeight = stack.fetchSemanticsNode().boundsInRoot.height
+        stack.performTouchInput { down(Offset(center.x, height * 0.85f)); moveBy(Offset(0f, -height * 0.45f), 30) }
+        rule.waitForIdle()
+        val topFast = top.fetchSemanticsNode().boundsInRoot
+        val backFast = back.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(topStart.center.y - topFast.center.y > stackHeight * 0.30f)
+        org.junit.Assert.assertTrue("backStart=$backStart backFast=$backFast", kotlin.math.abs(backFast.center.y - backStart.center.y) > 1f)
+        stack.performTouchInput { up() }
+        rule.waitForIdle()
+    }
+
     @Test fun topCardFollowsArcBeforeItJoinsTheBottom() {
         showStack(3)
         val stack = rule.onNode(hasStateDescription("第 1 张，共 3 张"))

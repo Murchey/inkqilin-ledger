@@ -567,6 +567,10 @@ fun MainScreen(
         currentRoute?.startsWith("backup_auto_schedule") == true -> "自动备份设置"
         currentRoute == "ocr_batch_recognition" -> "OCR 批量识别"
         currentRoute == "asset_management" -> "资产管理"
+        currentRoute?.startsWith("bank_account_edit") == true -> {
+            val accountId = navBackStackEntry?.arguments?.getLong("accountId") ?: 0L
+            if (accountId > 0L) "编辑银行卡" else "添加银行卡"
+        }
         currentRoute?.startsWith("cycle_bill_edit") == true -> {
             val billId = navBackStackEntry?.arguments?.getLong("billId") ?: 0L
             if (billId > 0L) "编辑周期账单" else "新建周期账单"
