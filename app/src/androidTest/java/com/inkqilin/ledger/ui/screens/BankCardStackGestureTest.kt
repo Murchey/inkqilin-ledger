@@ -99,6 +99,20 @@ class BankCardStackGestureTest {
         rule.waitForIdle()
     }
 
+    @Test fun consecutiveFastSwipesFinishBothTurns() {
+        showStack(5)
+        val stack = rule.onNode(hasStateDescription("第 1 张，共 5 张"))
+        rule.mainClock.autoAdvance = false
+        stack.performTouchInput {
+            swipe(Offset(center.x, height * 0.8f), Offset(center.x, height * 0.2f), 70)
+            swipe(Offset(center.x, height * 0.8f), Offset(center.x, height * 0.2f), 70)
+        }
+        rule.mainClock.advanceTimeBy(1200)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithText("上下滑动 · 3 / 5").assertExists()
+    }
+
     @Test fun topCardFollowsArcBeforeItJoinsTheBottom() {
         showStack(3)
         val stack = rule.onNode(hasStateDescription("第 1 张，共 3 张"))
