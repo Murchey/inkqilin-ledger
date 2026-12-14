@@ -234,6 +234,10 @@ fun AddTransactionScreen(
                 }
             }
 
+            if (bankAccounts.isNotEmpty() || accountId != null) item(key = "payment_account") {
+                BankAccountPicker(bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME) { accountId = it }
+            }
+
             // 日期字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 AssistChip
             item {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -416,10 +420,6 @@ fun AddTransactionScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (bankAccounts.isNotEmpty() || accountId != null) item(key = "payment_account") {
-                BankAccountPicker(bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME) { accountId = it }
             }
 
             val chunkedCategories = categories.chunked(3)
