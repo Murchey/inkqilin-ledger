@@ -31,8 +31,8 @@ import com.inkqilin.ledger.ui.theme.Space
  * 骨架块共享同一个 shimmer 进度（[rememberShimmerProgress]），只重绘不新建动画。
  */
 @Composable
-internal fun StatisticsLoadingSkeleton(modifier: Modifier = Modifier) {
-    val progress = rememberShimmerProgress()
+internal fun StatisticsLoadingSkeleton(modifier: Modifier = Modifier, isAnimating: Boolean = true) {
+    val progress = rememberShimmerProgress(enabled = isAnimating)
     CompositionLocalProvider(LocalShimmerProgress provides progress) {
         Column(
             modifier = modifier

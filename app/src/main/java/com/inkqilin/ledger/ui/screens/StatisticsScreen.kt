@@ -119,7 +119,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     var hasLoadedContent by remember { mutableStateOf(isActive) }
     LaunchedEffect(isActive) { if (isActive) hasLoadedContent = true }
     if (!isActive && !hasLoadedContent) {
-        StatisticsLoadingSkeleton()
+        StatisticsLoadingSkeleton(isAnimating = false)
         return
     }
 

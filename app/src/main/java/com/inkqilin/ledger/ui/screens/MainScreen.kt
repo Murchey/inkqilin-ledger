@@ -2,6 +2,7 @@ package com.inkqilin.ledger.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +32,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -288,26 +292,18 @@ private fun CapsuleTabBar(
     val capsuleShape = RoundedCornerShape(LiquidRadius.Xl)
     val dockMinHeight = 64.dp
     val palette = LiquidColors.of(isDarkMode)
-    val selectedIndicatorShape = RoundedCornerShape(LiquidRadius.Sm)
     // 新反馈：底栏只做纯色实底 + 纯色 1dp 描边，不再画方向渐变描边与上缘高光
     // cardStrength 为实色（亮：白 / 暗：烟灰），足够遮住滚到 dock 后面的内容；
     // 描边同样只用纯色（亮 8% 深色 / 暗 10% 白光），不再走方向渐变
     val dockSurfaceColor = palette.cardStrength
     val dockBorderColor = if (isDarkMode) palette.cardBorderDark else palette.cardBorderLightBottom
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    var indicatorCenterX by remember { mutableFloatStateOf(0f) }
-    var indicatorWidth by remember { mutableStateOf(0.dp) }
-    val indicatorX by animateFloatAsState(
-        targetValue = indicatorCenterX,
+    val selectedIndex by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
+    val indicatorIndex = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
         animationSpec = if (enableAnimations) tween(MotionDurations.FAST, easing = MotionCurves.FastOutSlowIn) else snap(),
-        label = "tabIndicatorX",
+        label = "tabIndicatorIndex",
     )
-    val indicatorW by animateDpAsState(
-        targetValue = indicatorWidth,
-        animationSpec = if (enableAnimations) tween(MotionDurations.FAST, easing = MotionCurves.FastOutSlowIn) else snap(),
-        label = "tabIndicatorW",
-    )
-    val selectedIndex by remember { derivedStateOf { pagerState.currentPage } }
+    val indicatorColor = palette.brand.copy(alpha = 0.16f)
 
     Box(
         modifier = modifier
@@ -330,21 +326,20 @@ private fun CapsuleTabBar(
                 .heightIn(min = dockMinHeight)
                 .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            // 选中指示胶囊：matchParentSize 不参与尺寸计算，只跟随内容层高度，绘制在 Tab 行之下
-            Box(Modifier.matchParentSize()) {
-                if (indicatorW > 0.dp) {
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(indicatorX.toInt() - indicatorW.roundToPx() / 2, 0)
-                            }
-                            .fillMaxHeight()
-                            .width(indicatorW)
-                            .clip(selectedIndicatorShape)
-                            // 选中色：品牌色 16%（spec：不再用 onSurface 8%）
-                            .background(palette.brand.copy(alpha = 0.16f)),
-                    )
-                }
+            // 动画状态只在绘制阶段读取，等宽标签无需回传布局坐标。
+            Canvas(Modifier.matchParentSize()) {
+                val count = bottomItems.size
+                if (count == 0) return@Canvas
+                val slotWidth = size.width / count
+                val index = indicatorIndex.value.coerceIn(0f, (count - 1).toFloat())
+                val visualIndex = if (layoutDirection == LayoutDirection.Rtl) count - 1 - index else index
+                val width = slotWidth * 0.9f
+                drawRoundRect(
+                    color = indicatorColor,
+                    topLeft = Offset(slotWidth * (visualIndex + 0.5f) - width / 2, 0f),
+                    size = Size(width, size.height),
+                    cornerRadius = CornerRadius(LiquidRadius.Sm.toPx()),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth().align(Alignment.Center),
@@ -358,18 +353,6 @@ private fun CapsuleTabBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
-                            .onGloballyPositioned { coords ->
-                                if (selected) {
-                                    val parent = coords.parentCoordinates
-                                    if (parent != null) {
-                                        val center = coords.size.width / 2
-                                        val x = parent.localPositionOf(coords, androidx.compose.ui.geometry.Offset(center.toFloat(), 0f)).x
-                                        val width = with(density) { (coords.size.width * 0.9f).toDp() }
-                                        if (x != indicatorCenterX) indicatorCenterX = x
-                                        if (width != indicatorWidth) indicatorWidth = width
-                                    }
-                                }
-                            }
                             // 选中态语义：selectable(role = Tab) 保留点击/滑动手势，同时补上 selected 无障碍语义
                             .selectable(
                                 selected = selected,
