@@ -51,6 +51,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     var dragging by remember(current, cards) { mutableStateOf(false) }
     var dragOffsetPx by remember(current, cards) { mutableFloatStateOf(0f) }
     var offsetBlend by remember(current, cards) { mutableFloatStateOf(0f) }
+    var dragTilt by remember(current, cards) { mutableFloatStateOf(0f) }
     var settleJob by remember(current, cards) { mutableStateOf<Job?>(null) }
     DisposableEffect(current, cards) { onDispose { settleJob?.cancel() } }
     val moving = dragging || settleJob?.isActive == true
@@ -59,6 +60,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     val layerStep = 34.dp * fontScale
     val faceHeight = 220.dp + 112.dp * (fontScale - 1f)
     val shape = RoundedCornerShape(28.dp)
+    val palette = LiquidColors.of(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val heightPx = with(density) { faceHeight.toPx() }
     val stepPx = with(density) { layerStep.toPx() }
@@ -85,6 +87,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
             progress = 0f
             dragOffsetPx = 0f
             offsetBlend = 0f
+            dragTilt = 0f
             settleJob = null
         }
     }
@@ -105,20 +108,28 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                 .pointerInput(cards, current, heightPx, stepPx) {
                     if (cards.size < 2) return@pointerInput
                     var distance = 0f
+                    var originX = Float.NaN
                     val velocity = VelocityTracker()
                     detectVerticalDragGestures(
-                        onDragStart = { distance = 0f; velocity.resetTracking() },
+                        onDragStart = { offset -> distance = 0f; originX = offset.x; velocity.resetTracking() },
                         onVerticalDrag = { change, amount ->
                             change.consume()
                             if (settleJob?.isActive != true) {
                                 velocity.addPosition(change.uptimeMillis, change.position)
+                                if (originX.isNaN()) originX = change.position.x
                                 distance += amount
                                 direction = if (distance < 0f) 1 else -1
-                                dragOffsetPx = distance
+                                // Beyond one card height the finger meets resistance instead of
+                                // dragging the card arbitrarily far off screen.
+                                val limit = size.height * 0.9f
+                                val overshoot = (abs(distance) - limit).coerceAtLeast(0f)
+                                val held = if (abs(distance) <= limit) abs(distance) else limit + overshoot * 0.35f
+                                dragOffsetPx = if (distance < 0f) -held else held
+                                dragTilt = ((change.position.x - originX) / size.width * 12f).coerceIn(-6f, 6f)
                                 offsetBlend = 1f
                                 dragging = true
-                                // Phase controls the other cards, not the one held by the finger.
-                                progress = 0.48f * abs(distance) / (abs(distance) + size.height * 0.6f)
+                                // Phase drives the other cards; the held card follows the finger directly.
+                                progress = 0.48f * held / (held + size.height * 0.6f)
                             }
                         },
                         onDragEnd = {
@@ -157,7 +168,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                                 }
                                 scaleX = 1f - pose.depth.coerceAtMost(3f) * 0.025f
                                 scaleY = scaleX
-                                rotationZ = pose.rotation
+                                rotationZ = pose.rotation + if (held && moving) dragTilt * offsetBlend else 0f
                                 alpha = pose.alpha
                             }.testTag("bank-stack-card-" + depth)
                     ) {
@@ -171,8 +182,8 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                             Box(
                                 Modifier.fillMaxSize().padding(horizontal = LiquidSpace.PagePadding)
                                     .graphicsLayer { alpha = 1f - fullFace }
-                                    .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape)
+                                    .clip(shape).background(palette.cardHero)
+                                    .border(1.dp, palette.borderThinStrong, shape)
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().height(layerStep).padding(horizontal = 18.dp)
@@ -181,10 +192,11 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     if (account != null) BankBrandIcon(bankBrandFor(account.account), Modifier.size(24.dp))
-                                    else Icon(Icons.Default.CurrencyExchange, contentDescription = null, modifier = Modifier.size(24.dp))
+                                    else Icon(Icons.Default.CurrencyExchange, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
                                     Text(account?.account?.bankName?.ifBlank { account.account.name }
                                         ?: id.removePrefix("currency:").ifBlank { "币种总览" },
-                                        style = LiquidType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -209,7 +221,7 @@ internal fun bankStackCardPose(depth: Int, total: Int, progress: Float): BankSta
     if (depth > 0) {
         val position = depth - phase
         return BankStackCardPose(depth = position, z = -position,
-            alpha = (3f - position).coerceIn(0f, 1f))
+            alpha = ((3f - position) * 2f).coerceIn(0f, 1f))
     }
     val returning = phase >= 0.5f
     val leg = if (returning) (phase - 0.5f) * 2f else phase * 2f
@@ -222,7 +234,7 @@ internal fun bankStackCardPose(depth: Int, total: Int, progress: Float): BankSta
         arcY = -1.14f * excursion,
         rotation = 9f * excursion,
         z = if (returning) -total.toFloat() else 1f,
-        alpha = if (total > 3 && returning) 1f - eased else 1f,
+        alpha = if (returning) ((3f - bottom * eased) * 2f).coerceIn(0f, 1f) else 1f,
     )
 }
 

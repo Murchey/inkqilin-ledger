@@ -5,6 +5,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BankStackLayersTest {
+    @Test fun exposedCardsStayFullyOpaque() {
+        for (total in 2..8) {
+            for (depth in 1..minOf(total - 1, 2)) {
+                for (phase in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+                    assertEquals(
+                        "total=$total depth=$depth phase=$phase",
+                        1f,
+                        bankStackCardPose(depth, total, phase).alpha,
+                        0f,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun cardLeavingABiggerDeckFadesOnlyInTheLastSlot() {
+        val atSecondSlot = bankStackCardPose(0, 5, 0.5f + 0.5f * 2f / 3f)
+        assertEquals(1f, atSecondSlot.alpha, 0f)
+        val beyondLastSlot = bankStackCardPose(0, 5, 1f)
+        assertEquals(0f, beyondLastSlot.alpha, 0f)
+    }
+
     @Test fun outgoingCardChangesDrawOrderWithoutJumping() {
         val before = bankStackCardPose(0, 3, 0.499f)
         val after = bankStackCardPose(0, 3, 0.501f)
