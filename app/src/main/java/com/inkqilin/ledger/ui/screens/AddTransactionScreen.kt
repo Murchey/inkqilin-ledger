@@ -82,9 +82,9 @@ fun AddTransactionScreen(
     // 金额区展示文案：仅把当前输入换算成可读数字，保存/校验仍然完全走原有 onClick 内的解析逻辑。
     val amountPreview = AmountExpressionEvaluator.evaluate(amount)
     val amountDisplayText = if (amountPreview != null && amountPreview >= 0) {
-        AmountExpressionEvaluator.formatDisplay(amountPreview)
+        AmountExpressionEvaluator.formatInputDisplay(amount)
     } else {
-        amount.ifBlank { "0.00" }
+        amount.ifBlank { "0" }
     }
     // 算式预览只在输入确实带运算符时出现，避免与上面的金额重复。
     val amountExpressionPreview = if (

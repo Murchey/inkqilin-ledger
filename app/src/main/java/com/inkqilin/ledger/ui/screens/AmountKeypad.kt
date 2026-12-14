@@ -101,6 +101,19 @@ object AmountExpressionEvaluator {
         return (if (negative) "-" else "") + grouped + fracPart
     }
 
+    /** 金额输入展示保留用户输入的小数位，整数不自动补小数。 */
+    fun formatInputDisplay(expression: String): String {
+        if (expression.isBlank()) return "0"
+        if (expression.matches(Regex("[0-9]+(?:\\.[0-9]*)?"))) {
+            val parts = expression.split('.', limit = 2)
+            val integer = parts[0].trimStart('0').ifEmpty { "0" }
+            val grouped = integer.reversed().chunked(3).joinToString(",").reversed()
+            return grouped + if (parts.size == 2) "." + parts[1] else ""
+        }
+        val result = evaluate(expression)?.takeIf { it >= 0 } ?: return expression
+        return formatDisplay(result).removeSuffix(".00")
+    }
+
     /** 入库/回填用：尽量短的数字串（去掉多余 .0） */
     fun formatForField(amount: Double): String {
         if (!amount.isFinite()) return "0"
@@ -401,7 +414,7 @@ private fun AmountKeypadHeader(
     expression: String,
     onDismiss: () -> Unit
 ) {
-    val preview = AmountExpressionEvaluator.evaluate(expression)
+    val preview = AmountExpressionEvaluator.evaluate(expression.ifBlank { "0" })
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -420,7 +433,7 @@ private fun AmountKeypadHeader(
             // 金额：DisplayL 等宽数字
             Text(
                 text = if (preview != null && preview >= 0) {
-                    "¥${AmountExpressionEvaluator.formatDisplay(preview)}"
+                    "¥${AmountExpressionEvaluator.formatInputDisplay(expression)}"
                 } else {
                     "—"
                 },
@@ -454,10 +467,10 @@ private fun AmountKeypadContent(
     modifier: Modifier = Modifier
 ) {
     val keys = listOf(
-        listOf(KeypadKey("7", KeyKind.DIGIT, "7"), KeypadKey("8", KeyKind.DIGIT, "8"), KeypadKey("9", KeyKind.DIGIT, "9"), KeypadKey("÷", KeyKind.OPERATOR, "除")),
+        listOf(KeypadKey("1", KeyKind.DIGIT, "1"), KeypadKey("2", KeyKind.DIGIT, "2"), KeypadKey("3", KeyKind.DIGIT, "3"), KeypadKey("÷", KeyKind.OPERATOR, "除")),
         listOf(KeypadKey("4", KeyKind.DIGIT, "4"), KeypadKey("5", KeyKind.DIGIT, "5"), KeypadKey("6", KeyKind.DIGIT, "6"), KeypadKey("×", KeyKind.OPERATOR, "乘")),
-        listOf(KeypadKey("1", KeyKind.DIGIT, "1"), KeypadKey("2", KeyKind.DIGIT, "2"), KeypadKey("3", KeyKind.DIGIT, "3"), KeypadKey("−", KeyKind.OPERATOR, "减")),
-        listOf(KeypadKey("0", KeyKind.DIGIT, "0"), KeypadKey(".", KeyKind.DIGIT, "小数点"), KeypadKey("(", KeyKind.OPERATOR, "左括号"), KeypadKey(")", KeyKind.OPERATOR, "右括号")),
+        listOf(KeypadKey("7", KeyKind.DIGIT, "7"), KeypadKey("8", KeyKind.DIGIT, "8"), KeypadKey("9", KeyKind.DIGIT, "9"), KeypadKey("−", KeyKind.OPERATOR, "减")),
+        listOf(KeypadKey(".", KeyKind.DIGIT, "小数点"), KeypadKey("0", KeyKind.DIGIT, "0"), KeypadKey("(", KeyKind.OPERATOR, "左括号"), KeypadKey(")", KeyKind.OPERATOR, "右括号")),
         listOf(
             KeypadKey("AC", KeyKind.ACTION, "清除", span = 1),
             KeypadKey("⌫", KeyKind.ACTION, "退格", span = 1),
@@ -499,13 +512,13 @@ private fun KeyButton(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 键位改成"无边框、无实心键帽"：只有文字 + 14.dp 圆角的按下底色
+    // 键帽按功能分色，按下时叠加反馈色。
     val palette = LiquidColors.of(keypadIsDarkScheme())
     val textColor = when (key.kind) {
         KeyKind.DIGIT -> MaterialTheme.colorScheme.onSurface
         KeyKind.OPERATOR -> palette.brand
         KeyKind.ACTION -> MaterialTheme.colorScheme.onSurfaceVariant
-        KeyKind.CONFIRM -> palette.brand
+        KeyKind.CONFIRM -> palette.onBrand
     }
     // 数字 22sp Normal；运算键 22sp SemiBold；图标键（AC / ⌫）按符号大小区分
     val textStyle = when (key.kind) {
@@ -521,11 +534,15 @@ private fun KeyButton(
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressColor = if (pressed) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    } else {
-        Color.Transparent
+    val keyBackground = when (key.kind) {
+        KeyKind.DIGIT -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f).compositeOver(keypadSheetColor())
+        KeyKind.OPERATOR -> palette.brand.copy(alpha = 0.12f).compositeOver(keypadSheetColor())
+        KeyKind.ACTION -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f).compositeOver(keypadSheetColor())
+        KeyKind.CONFIRM -> palette.brand
     }
+    val pressColor = if (pressed) {
+        textColor.copy(alpha = 0.12f).compositeOver(keyBackground)
+    } else keyBackground
 
     Box(
         modifier = modifier
