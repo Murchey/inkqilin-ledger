@@ -39,7 +39,7 @@ class BankCardStackGestureTest {
 
     @Test fun verticalDragTurnsBothWaysAndShortDragReturns() {
         showStack(7)
-        rule.onNodeWithText("+2 张", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("+2 张", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("上下滑动 · 1 / 7").assertExists()
         val first = rule.onNode(hasStateDescription("第 1 张，共 7 张"))
         val boundsBefore = first.fetchSemanticsNode().boundsInRoot
@@ -60,9 +60,14 @@ class BankCardStackGestureTest {
         org.junit.Assert.assertTrue(rule.onNodeWithTag("home-list").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() > 0f)
     }
 
-    @Test fun oneToFiveCardsKeepAllLayersAndHintCounts() {
+    @Test fun extraCardsRemainAccessibleWithThreeVisibleOutlines() {
         showStack(5)
         rule.onNodeWithText("上下滑动 · 1 / 5").assertExists()
         rule.onNodeWithText("Monthly balance").assertExists()
+        rule.onNode(hasStateDescription("第 1 张，共 5 张")).performTouchInput {
+            swipe(Offset(center.x, height * 0.2f), Offset(center.x, height * 0.8f), 400)
+        }
+        rule.onNodeWithText("上下滑动 · 5 / 5").assertExists()
+        rule.onNodeWithText("Account 4").assertIsDisplayed()
     }
 }

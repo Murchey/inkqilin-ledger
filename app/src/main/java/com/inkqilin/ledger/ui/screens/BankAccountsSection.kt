@@ -38,6 +38,7 @@ internal fun BankAccountsSection(viewModel: TransactionViewModel, currencies: Li
             OutlinedCard(onClick = { open(row) }, modifier = Modifier.fillMaxWidth()) {
                 ListItem(
                     headlineContent = { Text(row.account.name) },
+                    leadingContent = { BankBrandIcon(bankBrandFor(row.account), Modifier.size(32.dp)) },
                     supportingContent = { Text(bankAccountSubtitle(row.account)) },
                     trailingContent = { Text(row.account.currency + " " + FormatMoney(row.balance)) },
                 )
@@ -59,7 +60,7 @@ internal fun BankAccountsSection(viewModel: TransactionViewModel, currencies: Li
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it.take(32) }, label = { Text("账户名称") }, singleLine = true)
-                    OutlinedTextField(bank, { bank = it.take(32) }, label = { Text("银行名称") }, singleLine = true)
+                    BankNameField(bank, { bank = it })
                     OutlinedTextField(lastFour, { lastFour = it.filter { c -> c in '0'..'9' }.take(4) }, label = { Text("卡片尾号（选填）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     Box {
                         TextButton(enabled = original == null, onClick = { currencyMenu = true }) { Text("币种：" + currency) }

@@ -522,24 +522,33 @@ internal fun MainNavGraph(
                 )
             }
             composable(
-                route = "category_transactions/{categoryName}/{type}?startDate={startDate}&endDate={endDate}",
+                route = "category_transactions/{categoryName}/{type}?startDate={startDate}&endDate={endDate}&currency={currency}&bankAccountId={bankAccountId}&unlinked={unlinked}",
                 arguments = listOf(
                     navArgument("categoryName") { type = NavType.StringType },
                     navArgument("type") { type = NavType.StringType },
                     navArgument("startDate") { type = NavType.LongType; defaultValue = 0L },
-                    navArgument("endDate") { type = NavType.LongType; defaultValue = 0L }
+                    navArgument("endDate") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("currency") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("bankAccountId") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("unlinked") { type = NavType.BoolType; defaultValue = false }
                 )
             ) { backStackEntry ->
                 val categoryName = backStackEntry.arguments?.getString("categoryName") ?: ""
                 val type = backStackEntry.arguments?.getString("type") ?: "EXPENSE"
                 val startDate = backStackEntry.arguments?.getLong("startDate") ?: 0L
                 val endDate = backStackEntry.arguments?.getLong("endDate") ?: 0L
+                val currency = backStackEntry.arguments?.getString("currency") ?: ""
+                val bankAccountId = backStackEntry.arguments?.getLong("bankAccountId") ?: -1L
+                val unlinkedOnly = backStackEntry.arguments?.getBoolean("unlinked") ?: false
                 CategoryTransactionsScreen(
                     viewModel = viewModel,
                     categoryName = categoryName,
                     type = type,
                     startDate = startDate,
                     endDate = endDate,
+                    currency = currency,
+                    bankAccountId = bankAccountId,
+                    unlinkedOnly = unlinkedOnly,
                     onEditTransaction = { transaction ->
                         viewModel.setPendingEditTransaction(transaction)
                         navController.navigateSingle("edit_transaction/${transaction.id}")

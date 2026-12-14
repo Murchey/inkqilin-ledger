@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -41,6 +42,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.graphics.toColorInt
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
@@ -61,6 +63,7 @@ import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
+import com.inkqilin.ledger.util.FormatMoney
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.abs
@@ -68,323 +71,213 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyListScope
 
-fun LazyListScope.StatisticsBodyItems(
+/**
+ * 统计页主体：趋势/占比图 + 分类排行。
+ *
+ * 这里不再自行重算时间、币种、账户或收支类型——调用方传入的 [barChartData]、
+ * [categoryTotals] 和 [detailRange]/[detailFilter] 已经来自同一份筛选结果，
+ * 保证图表、排行和点击后的明细口径一致。
+ */
+internal fun LazyListScope.StatisticsBodyItems(
     totalAmount: Double,
-    selectedType: com.inkqilin.ledger.data.TransactionType,
+    selectedType: TransactionType,
     expenseColor: Color,
     incomeColor: Color,
     currencySymbol: String,
     categoryTotals: List<Pair<String, Double>>,
-    /** 与 filteredTransactions 对应的分类笔数聚合，调用方一次性构建后下传 */
     categoryTransactionCounts: Map<String, Int>,
     barChartData: List<Pair<String, Double>>,
-    previousTotal: Double,
-    periodComparison: PeriodComparison,
-    selectedPeriod: TimePeriod,
-    monthStartDay: Int,
-    periodRange: LongRange,
-    startDate: Long,
-    endDate: Long,
-    categories: List<com.inkqilin.ledger.data.Category>,
-    categoryToEdit: androidx.compose.runtime.MutableState<com.inkqilin.ledger.data.Category?>,
-    filteredTransactions: List<com.inkqilin.ledger.data.Transaction>,
+    categories: List<Category>,
+    categoryToEdit: MutableState<Category?>,
     navController: NavController,
-    showPieChart: androidx.compose.runtime.MutableState<Boolean>,
+    showPieChart: MutableState<Boolean>,
+    selectedPeriod: TimePeriod,
+    detailRange: LongRange,
+    detailFilter: StatisticsDetailFilter,
 ) {
-        item(key = "total_card") {
-            Spacer(modifier = Modifier.height(24.dp))
-            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val totalInteractionSource = remember { MutableInteractionSource() }
-            // 卡片容器统一走 LiquidCard(Glass, Md)：材质 / 圆角 / 内边距全部由组件内部决定
-            LiquidCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LiquidSpace.PagePadding)
-                    .pressScale(totalInteractionSource),
-                material = LiquidMaterial.Glass,
-                size = LiquidSize.Md,
-                isDark = isDark
-            ) {
+    item(key = "chart_section") {
+        Spacer(modifier = Modifier.height(24.dp))
+        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val palette = LiquidColors.of(isDark)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LiquidSpace.PagePadding),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
                 Text(
-                    text = selectedPeriod.label + "总" + if (selectedType == TransactionType.EXPENSE) "支出" else "收入",
-                    style = LiquidType.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(totalAmount)}",
-                    style = LiquidType.DisplayM.tabularNumbers(),
+                    text = if (showPieChart.value) "分类占比" else "趋势",
+                    style = LiquidType.BarTitle,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "共 ${filteredTransactions.size} 笔记录",
+                    text = if (selectedPeriod == TimePeriod.CUSTOM) "自定义区间" else selectedPeriod.label,
                     style = LiquidType.Caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(12.dp))
-            val isDarkComp = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val compInteractionSource = remember { MutableInteractionSource() }
             LiquidCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LiquidSpace.PagePadding)
-                    .pressScale(compInteractionSource),
                 material = LiquidMaterial.Glass,
-                size = LiquidSize.Md,
-                isDark = isDarkComp
+                size = LiquidSize.Sm,
+                isDark = isDark,
+                contentPadding = 4.dp
             ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "环比上期",
-                            style = LiquidType.CardTitle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            when (periodComparison) {
-                                // 上期没有记录时百分比没有意义，只陈述事实，避免 +100% 这类误导数字。
-                                PeriodComparison.NoPreviousData -> Text(
-                                    text = "上期无记录",
-                                    style = LiquidType.Caption,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(false to "趋势", true to "占比").forEach { (isPie, label) ->
+                        val selected = showPieChart.value == isPie
+                        Box(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(
+                                    if (selected) palette.brand.copy(alpha = 0.14f)
+                                    else Color.Transparent
                                 )
-                                is PeriodComparison.Change -> {
-                                    val changePercent = periodComparison.percent
-                                    val isUp = changePercent >= 0
-                                    Icon(
-                                        imageVector = if (isUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = if (isUp) expenseColor else incomeColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "${if (isUp) "+" else ""}${String.format("%.1f", changePercent)}%",
-                                        style = LiquidType.ListTitle.tabularNumbers(),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isUp) expenseColor else incomeColor
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "上期 $currencySymbol${com.inkqilin.ledger.util.FormatMoney(previousTotal)}",
-                                        style = LiquidType.Caption.tabularNumbers(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val avgDailyExpense = remember(totalAmount, selectedPeriod, periodRange, startDate, endDate) {
-                        val days = when (selectedPeriod) {
-                            TimePeriod.WEEK -> 7
-                            TimePeriod.MONTH -> {
-                                val zone = java.time.ZoneId.systemDefault()
-                                val first = java.time.Instant.ofEpochMilli(periodRange.first).atZone(zone).toLocalDate()
-                                val last = java.time.Instant.ofEpochMilli(periodRange.last).atZone(zone).toLocalDate()
-                                (java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1).toInt()
-                            }
-                            TimePeriod.YEAR -> 365
-                            TimePeriod.CUSTOM -> {
-                                val diff = endDate - startDate
-                                (diff / 86400000L).toInt().coerceAtLeast(1)
-                            }
-                        }
-                        if (days > 0) totalAmount / days else 0.0
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (selectedType == TransactionType.EXPENSE) "日均支出" else "日均收入",
-                            style = LiquidType.Caption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(avgDailyExpense)}",
-                            style = LiquidType.ListTitle.tabularNumbers(),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        }
-
-        if (barChartData.isNotEmpty()) {
-            item(key = "chart_section") {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Title + toggle buttons
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LiquidSpace.PagePadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (showPieChart.value) "分类占比" else "趋势图",
-                        style = LiquidType.BarTitle,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    // 趋势 / 占比 切换：与全站分段控件同款（玻璃外框 + 品牌 16% 选中块）
-                    val chartIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    val chartPalette = LiquidColors.of(chartIsDark)
-                    LiquidCard(
-                        material = LiquidMaterial.Glass,
-                        size = LiquidSize.Sm,
-                        isDark = chartIsDark,
-                        contentPadding = 4.dp
-                    ) {
-                        Row(
-                            modifier = Modifier,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .clickable { showPieChart.value = isPie }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            listOf(false to "趋势", true to "占比").forEach { (isPie, label) ->
-                                val selected = showPieChart.value == isPie
-                                Box(
-                                    modifier = Modifier
-                                        .width(52.dp)
-                                        .clip(RoundedCornerShape(LiquidRadius.Xs))
-                                        .background(
-                                            if (selected) chartPalette.brand.copy(alpha = 0.16f)
-                                            else Color.Transparent
-                                        )
-                                        .clickable { showPieChart.value = isPie }
-                                        .padding(vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = LiquidType.Chip,
-                                        color = if (selected) chartPalette.brand
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val accentColor = if (selectedType == TransactionType.EXPENSE) expenseColor else incomeColor
-                var tooltipIndex by remember { mutableStateOf<Int?>(null) }
-                val hasAnyData = barChartData.any { it.second > 0 }
-
-                val isDarkChart = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val chartInteractionSource = remember { MutableInteractionSource() }
-                LiquidCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LiquidSpace.PagePadding)
-                        .pressScale(chartInteractionSource),
-                    material = LiquidMaterial.Glass,
-                    size = LiquidSize.Md,
-                    isDark = isDarkChart
-                ) {
-                    if (!showPieChart.value) {
-                        // Bar chart mode
-                        if (hasAnyData) {
-                            val chartScrollBoundary = remember {
-                                object : NestedScrollConnection {
-                                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                                        Offset(available.x, 0f)
-
-                                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                                        Velocity(available.x, 0f)
-                                }
-                            }
-                            Column {
-                                AnimatedBarChart(
-                                    data = barChartData,
-                                    accentColor = accentColor,
-                                    onBarLongPress = { index -> tooltipIndex = index },
-                                    onBarRelease = { tooltipIndex = null },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(200.dp)
-                                        .nestedScroll(chartScrollBoundary)
-                                        .horizontalScroll(rememberScrollState())
-                                )
-                                if (tooltipIndex != null && tooltipIndex!! < barChartData.size) {
-                                    val (label, value) = barChartData[tooltipIndex!!]
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.inverseSurface,
-                                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                                    ) {
-                                        Text(
-                                            text = "$label · $currencySymbol${com.inkqilin.ledger.util.FormatMoney(value)}",
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(120.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "暂无数据",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else {
-                        // Pie chart mode
-                        if (categoryTotals.isNotEmpty()) {
-                            CategoryPieChart(
-                                categoryTotals = categoryTotals,
-                                modifier = Modifier.fillMaxWidth()
+                            Text(
+                                text = label,
+                                style = LiquidType.Chip,
+                                color = if (selected) palette.brand
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(120.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "暂无数据",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
                 }
             }
         }
+        Spacer(modifier = Modifier.height(10.dp))
 
-        item(key = "category_rank_title") {
-            Spacer(modifier = Modifier.height(24.dp))
+        val accentColor = if (selectedType == TransactionType.EXPENSE) expenseColor else incomeColor
+        var tooltipIndex by remember { mutableStateOf<Int?>(null) }
+        val hasAnyData = barChartData.any { it.second > 0 }
+        val isDarkChart = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+        LiquidCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LiquidSpace.PagePadding),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDarkChart
+        ) {
+            if (!showPieChart.value) {
+                if (hasAnyData) {
+                    val chartScrollBoundary = remember {
+                        object : NestedScrollConnection {
+                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                                Offset(available.x, 0f)
+
+                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                                Velocity(available.x, 0f)
+                        }
+                    }
+                    Column {
+                        AnimatedBarChart(
+                            data = barChartData,
+                            accentColor = accentColor,
+                            onBarLongPress = { index -> tooltipIndex = index },
+                            onBarRelease = { tooltipIndex = null },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .nestedScroll(chartScrollBoundary)
+                                .horizontalScroll(rememberScrollState())
+                        )
+                        if (tooltipIndex != null && tooltipIndex!! < barChartData.size) {
+                            val (label, value) = barChartData[tooltipIndex!!]
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.inverseSurface,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            ) {
+                                Text(
+                                    text = "$label · $currencySymbol${FormatMoney(value)}",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "暂无记录",
+                            style = LiquidType.Body,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                if (categoryTotals.isNotEmpty()) {
+                    CategoryPieChart(
+                        categoryTotals = categoryTotals,
+                        currencySymbol = currencySymbol,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "暂无分类数据",
+                            style = LiquidType.Body,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    item(key = "category_rank") {
+        Spacer(modifier = Modifier.height(24.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LiquidSpace.PagePadding),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = "分类排行",
                 style = LiquidType.BarTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding)
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            if (categoryTotals.isNotEmpty()) {
+                Text(
+                    text = "共 ${categoryTotals.size} 类",
+                    style = LiquidType.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
+        Spacer(modifier = Modifier.height(10.dp))
 
-        if (categoryTotals.isEmpty()) {
-            item(key = "category_empty") {
+        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val palette = LiquidColors.of(isDark)
+        LiquidCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LiquidSpace.PagePadding),
+            material = LiquidMaterial.Glass,
+            size = LiquidSize.Md,
+            isDark = isDark,
+            contentPadding = 0.dp
+        ) {
+            if (categoryTotals.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -392,133 +285,191 @@ fun LazyListScope.StatisticsBodyItems(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "暂无数据",
+                        text = "暂无记录",
+                        style = LiquidType.Body,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-        } else {
-            val largestCategoryTotal = categoryTotals.maxOf { it.second }
-            items(categoryTotals, key = { "cat_${selectedType.name}_${it.first}" }) { (categoryName, total) ->
-                val percentage = if (totalAmount > 0) (total / totalAmount).toFloat() else 0f
-                val barFraction = if (largestCategoryTotal > 0) {
-                    (total / largestCategoryTotal).toFloat().coerceIn(0f, 1f)
-                } else 0f
+            } else {
                 val accentColor = if (selectedType == TransactionType.EXPENSE) expenseColor else incomeColor
-                val category = categories.find { it.name == categoryName && it.type == selectedType }
-                val displayColor = category?.color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: accentColor
-
-                val density = LocalDensity.current
-                val menuWidth = 80.dp
-                val menuWidthPx = with(density) { menuWidth.toPx() }
-                var offsetX by remember(categoryName, selectedType) { mutableFloatStateOf(0f) }
-                val draggableState = rememberDraggableState { delta ->
-                    val newOffset = (offsetX + delta).coerceIn(-menuWidthPx, 0f)
-                    offsetX = newOffset
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LiquidSpace.PagePadding, vertical = 2.dp)
-                        .clip(RoundedCornerShape(LiquidRadius.Sm))
-                ) {
-                    // 滑动展示的编辑按钮
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(menuWidth)
-                            .fillMaxHeight()
-                            .clickable {
-                                offsetX = 0f
-                                categoryToEdit.value = category
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
-                            Text("编辑", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-
-                    // 前景内容
-                    val cardInteractionSource = remember { MutableInteractionSource() }
-                    LiquidCard(
-                        modifier = Modifier
-                            .offset { IntOffset(offsetX.roundToInt(), 0) }
-                            .fillMaxWidth()
-                            .pressScale(cardInteractionSource) // iOS-style interactive feedback
-                            .draggable(
-                                state = draggableState,
-                                orientation = Orientation.Horizontal,
-                                onDragStopped = {
-                                    val target = if (offsetX < -menuWidthPx / 2) -menuWidthPx else 0f
-                                    animate(
-                                        initialValue = offsetX,
-                                        targetValue = target,
-                                        animationSpec = MotionSprings.interactive() // iOS-like bouncy menu snap
-                                    ) { value, _ -> offsetX = value }
-                                }
-                            )
-                            .clickable(
-                                interactionSource = cardInteractionSource,
-                                indication = null
-                            ) {
-                                val dateRange = getDateRangeForPeriod(selectedPeriod, startDate, endDate, monthStartDay)
-                                navController.navigateSingle("category_transactions/$categoryName/${selectedType.name}?startDate=${dateRange.first}&endDate=${dateRange.second}")
-                            },
-                        material = LiquidMaterial.Glass,
-                        size = LiquidSize.Sm,
-                        contentPadding = 10.dp,
-                        isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(category?.icon ?: "📋", modifier = Modifier.padding(end = 8.dp))
-                                    Text(
-                                        text = categoryName,
-                                        style = LiquidType.ListTitle,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(total)}",
-                                    style = LiquidType.ListTitle.tabularNumbers(),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = accentColor
+                val largestCategoryTotal = categoryTotals.maxOf { it.second }
+                categoryTotals.forEachIndexed { index, (categoryName, total) ->
+                    StatisticsCategoryRow(
+                        categoryName = categoryName,
+                        total = total,
+                        totalAmount = totalAmount,
+                        largestCategoryTotal = largestCategoryTotal,
+                        transactionCount = categoryTransactionCounts[categoryName] ?: 0,
+                        selectedType = selectedType,
+                        accentColor = accentColor,
+                        currencySymbol = currencySymbol,
+                        categories = categories,
+                        categoryToEdit = categoryToEdit,
+                        onClick = {
+                            navController.navigateSingle(
+                                statisticsCategoryDetailRoute(
+                                    categoryName = categoryName,
+                                    type = selectedType,
+                                    range = detailRange,
+                                    filter = detailFilter,
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(fraction = barFraction)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(displayColor)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${String.format("%.1f", percentage * 100)}% · ${categoryTransactionCounts[categoryName] ?: 0} 笔",
-                                style = LiquidType.Caption.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
+                        },
+                        isDark = isDark,
+                    )
+                    if (index != categoryTotals.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp)
+                                .height(1.dp)
+                                .background(palette.borderThin)
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * 分类排行的一行：保留左滑编辑，但不再一行一张卡片，避免首屏被大量描边切碎。
+ * 前景用与父卡相同的实色底覆盖，拖动时露出右端编辑按钮。
+ */
+@Composable
+private fun StatisticsCategoryRow(
+    categoryName: String,
+    total: Double,
+    totalAmount: Double,
+    largestCategoryTotal: Double,
+    transactionCount: Int,
+    selectedType: TransactionType,
+    accentColor: Color,
+    currencySymbol: String,
+    categories: List<Category>,
+    categoryToEdit: MutableState<Category?>,
+    onClick: () -> Unit,
+    isDark: Boolean,
+) {
+    val percentage = if (totalAmount > 0) (total / totalAmount).toFloat() else 0f
+    val barFraction = if (largestCategoryTotal > 0) {
+        (total / largestCategoryTotal).toFloat().coerceIn(0f, 1f)
+    } else 0f
+    val category = categories.find { it.name == categoryName && it.type == selectedType }
+    val displayColor = category?.color?.let {
+        runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
+    } ?: accentColor
+    val palette = LiquidColors.of(isDark)
+
+    val density = LocalDensity.current
+    val menuWidth = 80.dp
+    val menuWidthPx = with(density) { menuWidth.toPx() }
+    var offsetX by remember(categoryName, selectedType) { mutableFloatStateOf(0f) }
+    val draggableState = rememberDraggableState { delta ->
+        offsetX = (offsetX + delta).coerceIn(-menuWidthPx, 0f)
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // 背后的编辑按钮：只在左滑后露出。
+        Box(modifier = Modifier.matchParentSize()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(menuWidth)
+                    .fillMaxHeight()
+                    .clickable {
+                        offsetX = 0f
+                        if (category != null) categoryToEdit.value = category
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (category != null) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "编辑分类",
+                        tint = palette.brand,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("编辑", style = LiquidType.Chip, color = palette.brand)
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .offset { IntOffset(offsetX.roundToInt(), 0) }
+                .fillMaxWidth()
+                .background(palette.cardGlass)
+                .draggable(
+                    state = draggableState,
+                    orientation = Orientation.Horizontal,
+                    onDragStopped = {
+                        val target = if (offsetX < -menuWidthPx / 2) -menuWidthPx else 0f
+                        animate(
+                            initialValue = offsetX,
+                            targetValue = target,
+                            animationSpec = MotionSprings.interactive()
+                        ) { value, _ -> offsetX = value }
+                    }
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(displayColor.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(category?.icon ?: "📋", fontSize = 17.sp)
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = categoryName,
+                    style = LiquidType.ListTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "$currencySymbol${FormatMoney(total)}",
+                    style = LiquidType.ListTitle.tabularNumbers(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor,
+                    maxLines = 1
+                )
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction = barFraction)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(displayColor)
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = "${String.format(Locale.getDefault(), "%.1f", percentage * 100)}% · $transactionCount 笔",
+                style = LiquidType.Caption.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }

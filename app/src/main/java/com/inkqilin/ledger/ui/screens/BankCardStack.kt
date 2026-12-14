@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,7 +46,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     var reveal by remember(current, cards) { mutableStateOf(false) }
     var settleJob by remember(current, cards) { mutableStateOf<Job?>(null) }
     DisposableEffect(current, cards) { onDispose { settleJob?.cancel() } }
-    val layers = bankStackLayerCounts(cards.size)
+    val backgroundLayers = bankStackBackgroundLayers(cards.size)
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     val layerStep = 20.dp * fontScale
     // 固定牌位高度；随系统字号调整，不随顶卡内容或拖动变化。
@@ -59,7 +58,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     }
     Column(Modifier.zIndex(if (reveal) 1f else 0f)) {
         Box(
-            Modifier.fillMaxWidth().padding(top = layerStep * layers.size).height(faceHeight)
+            Modifier.fillMaxWidth().padding(top = layerStep * backgroundLayers).height(faceHeight)
                 .semantics {
                     stateDescription = "第 " + (index + 1) + " 张，共 " + cards.size + " 张"
                     customActions = listOf(
@@ -91,8 +90,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                     )
                 }
         ) {
-            layers.indices.reversed().forEach { layer ->
-                val depth = layer + 1
+            (backgroundLayers downTo 1).forEach { depth ->
                 Box(
                     Modifier.matchParentSize()
                         .padding(horizontal = (16 + depth * 7).dp)
@@ -100,16 +98,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                         .clip(shape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape),
-                ) {
-                    if (layers[layer] > 1 || (cards.size > 5 && layer == layers.lastIndex)) {
-                        Text(
-                            "+" + layers[layer] + " 张",
-                            Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
             }
             if (reveal) {
                 Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
@@ -138,7 +127,7 @@ private fun BankFace(active: BankAccountBalance, onManage: (() -> Unit)?) {
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AccountBalance, contentDescription = null, tint = palette.brand)
+                BankBrandIcon(bankBrandFor(active.account), Modifier.size(32.dp), fallbackTint = palette.brand)
                 Spacer(Modifier.width(10.dp))
                 Text(active.account.bankName.ifBlank { "银行卡" }, style = LiquidType.CardTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -155,8 +144,5 @@ private fun BankFace(active: BankAccountBalance, onManage: (() -> Unit)?) {
         }
     }
 }
-/** 顶卡以外，前四张各显示一层，第六张起合并为最远的一层。 */
-internal fun bankStackLayerCounts(total: Int): List<Int> {
-    val individual = List((total - 1).coerceIn(0, 4)) { 1 }
-    return if (total > 5) individual + (total - 5) else individual
-}
+/** 最多显示三张卡的轮廓，其余卡片通过翻动访问。 */
+internal fun bankStackBackgroundLayers(total: Int): Int = (total - 1).coerceIn(0, 2)

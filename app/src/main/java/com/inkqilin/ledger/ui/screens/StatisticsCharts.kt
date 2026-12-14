@@ -165,6 +165,7 @@ internal fun AnimatedBarChart(
 @Composable
 internal fun CategoryPieChart(
     categoryTotals: List<Pair<String, Double>>,
+    currencySymbol: String,
     modifier: Modifier = Modifier
 ) {
     val total = categoryTotals.sumOf { it.second }
@@ -217,12 +218,12 @@ internal fun CategoryPieChart(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "总计",
-                    fontSize = 11.sp,
+                    style = LiquidType.Caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = com.inkqilin.ledger.util.FormatMoney(total),
-                    fontSize = 16.sp,
+                    text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(total)}",
+                    style = LiquidType.ListTitle.tabularNumbers(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )

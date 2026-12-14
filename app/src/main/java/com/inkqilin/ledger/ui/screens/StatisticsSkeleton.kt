@@ -24,11 +24,9 @@ import com.inkqilin.ledger.ui.theme.Space
 /**
  * 统计页首屏骨架。
  *
- * 统计数据需要「读库 → 聚合 → 建列表」三步才可渲染，首帧直接渲染真实内容会出现
- * 先空列表、后满列表的闪断，并让聚合逻辑跑两遍。这里在 [TransactionViewModel.dataLoaded]
- * 为 false 时整页只渲染骨架，聚合与列表构建整体后移一帧。
- *
- * 骨架块共享同一个 shimmer 进度（[rememberShimmerProgress]），只重绘不新建动画。
+ * 结构与真实页面一致：筛选卡（时间 + 账户范围）→ 总额主卡 → 图表卡 → 分类排行卡。
+ * [TransactionViewModel.dataLoaded] 为 false 时整页只渲染骨架，
+ * 聚合与列表构建整体后移一帧，避免「空列表 → 满列表」闪断。
  */
 @Composable
 internal fun StatisticsLoadingSkeleton(modifier: Modifier = Modifier, isAnimating: Boolean = true) {
@@ -39,100 +37,28 @@ internal fun StatisticsLoadingSkeleton(modifier: Modifier = Modifier, isAnimatin
                 .fillMaxSize()
                 .padding(top = Space.Sm)
         ) {
-            // 周期标签（周 / 月 / 年 / 自定义）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.Xl),
-                horizontalArrangement = Arrangement.spacedBy(Space.Xs)
-            ) {
-                repeat(4) {
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp),
-                        corner = 10.dp
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Space.Lg))
-
-            // 支出 / 收入切换
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.Xl),
-                horizontalArrangement = Arrangement.spacedBy(Space.Xs)
-            ) {
-                repeat(2) {
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp),
-                        corner = 12.dp
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Space.Xl))
-
-            // 汇总卡（总额 / 环比）
+            // 筛选卡：时间分段 + 账户范围
             SkeletonCard(modifier = Modifier.height(132.dp))
+            Spacer(Modifier.height(Space.Md))
 
-            Spacer(Modifier.height(Space.Lg))
+            // 总额主卡
+            SkeletonCard(modifier = Modifier.height(196.dp))
+            Spacer(Modifier.height(Space.Xxl))
 
-            // 图表卡（趋势 / 占比）
-            SkeletonCard(modifier = Modifier.height(176.dp))
+            // 图表卡
+            SkeletonCard(modifier = Modifier.height(228.dp))
+            Spacer(Modifier.height(Space.Xxl))
 
-            Spacer(Modifier.height(Space.Lg))
-
-            // 分类排行行
-            Column(
-                modifier = Modifier.padding(horizontal = Space.Xl),
-                verticalArrangement = Arrangement.spacedBy(Space.Sm)
-            ) {
-                repeat(5) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .clip(Corners.Md)
-                            .background(skeletonBase()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(start = Space.Lg)
-                                .size(40.dp),
-                            corner = 12.dp
-                        )
-                        Spacer(Modifier.width(Space.Md))
-                        Column(verticalArrangement = Arrangement.spacedBy(Space.Xs)) {
-                            SkeletonBlock(
-                                modifier = Modifier
-                                    .width(96.dp)
-                                    .height(14.dp),
-                                corner = 4.dp
-                            )
-                            SkeletonBlock(
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .height(10.dp),
-                                corner = 4.dp
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(end = Space.Lg)
-                                .width(72.dp)
-                                .height(16.dp),
-                            corner = 4.dp
-                        )
-                    }
-                }
-            }
+            // 分类排行卡
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.Xl)
+                    .height(240.dp)
+                    .clip(Corners.Lg)
+                    .background(skeletonBase())
+                    .shimmer()
+            )
         }
     }
 }
@@ -169,6 +95,7 @@ private fun SkeletonCard(modifier: Modifier = Modifier) {
     )
 }
 
+@Suppress("unused")
 @Composable
 private fun SkeletonBlock(modifier: Modifier = Modifier, corner: Dp = 8.dp) {
     val shape = RoundedCornerShape(corner)

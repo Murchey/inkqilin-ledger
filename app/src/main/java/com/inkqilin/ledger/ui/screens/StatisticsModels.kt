@@ -132,3 +132,26 @@ internal fun BouncyTabItem(
         )
     }
 }
+/** 统计页下钻到分类明细时需要原样带过去的筛选条件，保证明细与图表口径一致。 */
+internal data class StatisticsDetailFilter(
+    val currencyCode: String,
+    val bankAccountId: Long? = null,
+    val unlinkedOnly: Boolean = false,
+)
+
+/** 生成分类明细路由；日期区间已经按当前细分（月/周）收敛。 */
+internal fun statisticsCategoryDetailRoute(
+    categoryName: String,
+    type: TransactionType,
+    range: LongRange,
+    filter: StatisticsDetailFilter,
+): String {
+    val params = buildList {
+        add("startDate=${range.first}")
+        add("endDate=${range.last}")
+        if (filter.currencyCode.isNotBlank()) add("currency=${filter.currencyCode}")
+        filter.bankAccountId?.takeIf { it > 0L }?.let { add("bankAccountId=$it") }
+        if (filter.unlinkedOnly) add("unlinked=true")
+    }
+    return "category_transactions/$categoryName/${type.name}?" + params.joinToString("&")
+}

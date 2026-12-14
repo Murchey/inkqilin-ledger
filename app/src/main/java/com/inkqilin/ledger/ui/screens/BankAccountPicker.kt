@@ -45,7 +45,8 @@ internal fun BankAccountPicker(
                     Modifier.size(40.dp).background(brand.copy(alpha = 0.14f), RoundedCornerShape(LiquidRadius.Xs)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.CreditCard, contentDescription = null, tint = brand)
+                    if (selected == null) Icon(Icons.Default.CreditCard, contentDescription = null, tint = brand)
+                    else BankBrandIcon(bankBrandFor(selected.account), Modifier.size(30.dp), fallbackTint = brand)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -85,6 +86,7 @@ internal fun BankAccountPicker(
                             Text("余额 " + bankAccountAmount(account), style = LiquidType.Caption, color = scheme.onSurfaceVariant)
                         }
                     },
+                    leadingIcon = { BankBrandIcon(bankBrandFor(account.account), Modifier.size(26.dp)) },
                     onClick = { onSelect(account.account.id); expanded = false },
                 )
             }

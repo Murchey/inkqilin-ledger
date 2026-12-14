@@ -35,14 +35,33 @@ fun CategoryTransactionsScreen(
     type: String,
     startDate: Long = 0L,
     endDate: Long = 0L,
+    currency: String = "",
+    bankAccountId: Long = -1L,
+    unlinkedOnly: Boolean = false,
     onEditTransaction: (Transaction) -> Unit = {}
 ) {
     val transactionType = if (type == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE
     val transactions by viewModel.getTransactionsByCategory(categoryName).collectAsState(initial = emptyList())
+    val bankAccounts by viewModel.bankAccounts.collectAsState()
     val dataLoaded by viewModel.dataLoaded.collectAsState()
+    val accountLabel = bankAccounts.firstOrNull { it.account.id == bankAccountId }
+        ?.let { statisticsBankAccountLabel(it, includeCurrency = true) }
     val filteredTransactions = transactions.filter {
-        it.type == transactionType && (startDate == 0L || it.date in startDate..endDate)
+        it.type == transactionType &&
+            (startDate == 0L || it.date in startDate..endDate) &&
+            (currency.isBlank() || it.currency == currency) &&
+            when {
+                unlinkedOnly -> it.bankAccountId == null
+                bankAccountId > 0L -> it.bankAccountId == bankAccountId
+                else -> true
+            }
     }
+    val scopeSummary = buildList {
+        if (currency.isNotBlank()) add(currency)
+        if (unlinkedOnly) add("未关联账单")
+        else if (accountLabel != null) add(accountLabel)
+        else if (bankAccountId > 0L) add("指定银行卡")
+    }.joinToString(" · ")
 
     // Liquid Ink 视觉层：页面底由 MainScreen 的全局 LiquidBackdrop 提供，本页只做内容层玻璃化。
     // 账单行本身由 TransactionItem（LiquidCard）渲染，这里只统一页面边距 / 页头 / 列表间距 / 空态。
@@ -56,9 +75,18 @@ fun CategoryTransactionsScreen(
         Text(
             text = "$categoryName 的所有账单",
             style = LiquidType.BarTitle,
-            color = scheme.onSurface,
-            modifier = Modifier.padding(bottom = LiquidSpace.CardGap)
+            color = scheme.onSurface
         )
+        if (scopeSummary.isNotBlank()) {
+            Text(
+                text = scopeSummary,
+                style = LiquidType.Caption,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = LiquidSpace.CardGap)
+            )
+        } else {
+            Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+        }
 
         if (!dataLoaded) {
             TransactionListSkeleton(itemCount = 6)

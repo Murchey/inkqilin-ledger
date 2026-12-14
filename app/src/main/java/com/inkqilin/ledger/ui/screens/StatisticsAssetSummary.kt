@@ -49,6 +49,7 @@ import com.inkqilin.ledger.data.AssetFlowType
 import com.inkqilin.ledger.data.Category
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
+import com.inkqilin.ledger.data.UserAsset
 import com.inkqilin.ledger.data.UserAssetType
 import com.inkqilin.ledger.ui.TransactionViewModel
 import com.inkqilin.ledger.ui.component.LiquidCard
@@ -57,159 +58,159 @@ import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
+import com.inkqilin.ledger.util.FormatMoney
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.lazy.LazyListScope
 
-fun LazyListScope.StatisticsAssetSummaryItem(
-    allUserAssets: List<com.inkqilin.ledger.data.UserAsset>,
+/**
+ * 资产统计卡。
+ *
+ * 只接收与当前统计币种一致的资产/流水，避免把 USD 资产按 ¥ 加进 CNY 合计；
+ * 章节标题上的币种 code 是可核对的真实口径。
+ */
+@Composable
+fun StatisticsAssetSummaryCard(
+    allUserAssets: List<UserAsset>,
     userAssetTotalValue: Double,
     assetValueChange: Double,
     assetChangePercent: Double,
     assetPeriodEndValue: Double,
     onNavigateAssets: () -> Unit,
-    allAssetFlows: List<com.inkqilin.ledger.data.AssetFlow>,
+    allAssetFlows: List<AssetFlow>,
     periodStartMs: Long,
     periodEndMs: Long,
+    currencyCode: String,
+    currencySymbol: String,
+    modifier: Modifier = Modifier,
 ) {
-            item(key = "asset_summary") {
-                Spacer(modifier = Modifier.height(16.dp))
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val palette = LiquidColors.of(isDark)
-                // 卡片容器统一走 LiquidCard(Glass, Md)：材质 / 圆角 / 内边距全部由组件内部决定
-                LiquidCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LiquidSpace.PagePadding),
-                    material = LiquidMaterial.Glass,
-                    size = LiquidSize.Md,
-                    isDark = isDark,
-                    onClick = { onNavigateAssets() }
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = LiquidColors.of(isDark)
+    LiquidCard(
+        modifier = modifier.fillMaxWidth(),
+        material = LiquidMaterial.Glass,
+        size = LiquidSize.Md,
+        isDark = isDark,
+        onClick = onNavigateAssets
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "资产统计",
+                    style = LiquidType.CardTitle,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "共 ${allUserAssets.size} 项 · $currencyCode",
+                    style = LiquidType.Caption.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            val changePrefix = if (assetValueChange >= 0) "+" else ""
+            val changeColor = when {
+                assetValueChange > 0 -> palette.income
+                assetValueChange < 0 -> palette.expense
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            Text(
+                text = "$changePrefix$currencySymbol${FormatMoney(assetValueChange)}",
+                style = LiquidType.DisplayM.tabularNumbers(),
+                color = changeColor
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val percentPrefix = if (assetChangePercent >= 0) "+" else ""
+                Text(
+                    text = "$percentPrefix${String.format(Locale.getDefault(), "%.1f", assetChangePercent)}%",
+                    style = LiquidType.ListTitle.tabularNumbers(),
+                    color = changeColor.copy(alpha = 0.8f)
+                )
+                Text(
+                    text = "期末 $currencySymbol${FormatMoney(assetPeriodEndValue)}",
+                    style = LiquidType.Caption.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val typeChangeMap = remember(allAssetFlows, allUserAssets, periodStartMs, periodEndMs) {
+                val periodFlows = allAssetFlows.filter { it.date in periodStartMs..periodEndMs }
+                val assetTypeMap = allUserAssets.associate { it.id to it.type }
+                mutableMapOf<UserAssetType, Double>().apply {
+                    periodFlows.forEach { flow ->
+                        val assetType = assetTypeMap[flow.assetId] ?: return@forEach
+                        val change = when (flow.flowType) {
+                            AssetFlowType.INCREASE -> flow.amount
+                            AssetFlowType.DECREASE -> -flow.amount
+                            AssetFlowType.REVALUATION -> {
+                                val previousFlow = allAssetFlows
+                                    .filter { it.assetId == flow.assetId && it.date < flow.date }
+                                    .maxByOrNull { it.date }
+                                val previousValue = previousFlow?.newValue
+                                    ?: allUserAssets.find { it.id == flow.assetId }?.currentValue
+                                    ?: 0.0
+                                flow.newValue - previousValue
+                            }
+                        }
+                        this[assetType] = (this[assetType] ?: 0.0) + change
+                    }
+                }
+            }
+            allUserAssets.groupBy { it.type }
+                .entries
+                .sortedByDescending { (type, _) -> abs(typeChangeMap[type] ?: 0.0) }
+                .take(3)
+                .forEach { (type, assets) ->
+                    val typeTotal = assets.sumOf { it.currentValue }
+                    val typeChange = typeChangeMap[type] ?: 0.0
+                    val percent = if (userAssetTotalValue > 0) typeTotal / userAssetTotalValue * 100 else 0.0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = type.label,
+                            style = LiquidType.ListTitle,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val prefix = if (typeChange >= 0) "+" else ""
                             Text(
-                                text = "资产统计",
-                                style = LiquidType.CardTitle,
+                                text = "$prefix$currencySymbol${FormatMoney(typeChange)}",
+                                style = LiquidType.Caption.tabularNumbers(),
+                                color = if (typeChange > 0) palette.income
+                                        else if (typeChange < 0) palette.expense
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "$currencySymbol${FormatMoney(typeTotal)}",
+                                style = LiquidType.ListTitle.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "共 ${allUserAssets.size} 项",
+                                text = "${String.format(Locale.getDefault(), "%.1f", percent)}%",
                                 style = LiquidType.Caption.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        // 期间增值/贬值总和（大字显示）
-                        val changePrefix = if (assetValueChange >= 0) "+" else ""
-                        // 语义色走 palette 的 income / expense，持平用 onSurface
-                        val changeColor = when {
-                            assetValueChange > 0 -> palette.income
-                            assetValueChange < 0 -> palette.expense
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                        Text(
-                            text = "${changePrefix}¥${String.format("%,.2f", assetValueChange)}",
-                            style = LiquidType.DisplayM.tabularNumbers(),
-                            color = changeColor
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        // 左下：变动百分比 / 右下：期末总价值
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val percentPrefix = if (assetChangePercent >= 0) "+" else ""
-                            Text(
-                                text = "${percentPrefix}${String.format("%.1f", assetChangePercent)}%",
-                                style = LiquidType.ListTitle.tabularNumbers(),
-                                color = changeColor.copy(alpha = 0.8f)
-                            )
-                            Text(
-                                text = "¥${String.format("%,.2f", assetPeriodEndValue)}",
-                                style = LiquidType.ListTitle.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        // 按各类型资产在时间段内的变动绝对值排序，只取前 3
-                        val typeChangeMap = remember(allAssetFlows, allUserAssets, periodStartMs, periodEndMs) {
-                            val periodFlows = allAssetFlows.filter { it.date in periodStartMs..periodEndMs }
-                            val assetTypeMap = allUserAssets.associate { it.id to it.type }
-                            mutableMapOf<UserAssetType, Double>().apply {
-                                periodFlows.forEach { flow ->
-                                    val aType = assetTypeMap[flow.assetId] ?: return@forEach
-                                    val change = when (flow.flowType) {
-                                        AssetFlowType.INCREASE -> flow.amount
-                                        AssetFlowType.DECREASE -> -flow.amount
-                                        AssetFlowType.REVALUATION -> {
-                                            val prevFlow = allAssetFlows
-                                                .filter { it.assetId == flow.assetId && it.date < flow.date }
-                                                .maxByOrNull { it.date }
-                                            val prevValue = prevFlow?.newValue
-                                                ?: allUserAssets.find { it.id == flow.assetId }?.currentValue
-                                                ?: 0.0
-                                            flow.newValue - prevValue
-                                        }
-                                    }
-                                    this[aType] = (this[aType] ?: 0.0) + change
-                                }
-                            }
-                        }
-                        val grouped = allUserAssets.groupBy { it.type }
-                        grouped.entries
-                            .sortedByDescending { (type, _) -> abs(typeChangeMap[type] ?: 0.0) }
-                            .take(3)
-                            .forEach { (type, assets) ->
-                            val typeTotal = assets.sumOf { it.currentValue }
-                            val typeChange = typeChangeMap[type] ?: 0.0
-                            val percent = if (userAssetTotalValue > 0) typeTotal / userAssetTotalValue * 100 else 0.0
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = type.label,
-                                    style = LiquidType.ListTitle,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // 期间变动
-                                    val prefix = if (typeChange >= 0) "+" else ""
-                                    Text(
-                                        text = "${prefix}¥${String.format("%,.0f", typeChange)}",
-                                        style = LiquidType.Caption.tabularNumbers(),
-                                        color = if (typeChange > 0) palette.income
-                                                else if (typeChange < 0) palette.expense
-                                                else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "¥${String.format("%,.0f", typeTotal)}",
-                                        style = LiquidType.ListTitle.tabularNumbers(),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${String.format("%.1f", percent)}%",
-                                        style = LiquidType.Caption.tabularNumbers(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
-            }
+        }
+    }
 }
