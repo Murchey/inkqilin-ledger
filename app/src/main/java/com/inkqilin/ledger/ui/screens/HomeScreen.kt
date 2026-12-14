@@ -219,6 +219,7 @@ fun HomeScreen(
     }
 
     // 骨架阶段只保留轻量占位数据，避免首帧在主线程聚合全量账单。
+    val displayLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val startupLoading = showStartupSkeleton || !dataLoaded
     // 首帧就先给出 7 个日期刻度：空账本时后台计算虽然瞬时完成，
     // 但直接 HomeData() 会先渲染一行空白再补上标签，出现可见的闪断。
@@ -232,7 +233,7 @@ fun HomeScreen(
     // 计算期间保留上一份结果，只有首次无结果时才显示骨架。
     // 空账本也走同一条计算路径：近 7 日趋势必须始终产出 7 个日期刻度，
     // 否则趋势卡在空账本下连“七天标签”都不显示。
-    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading, budgetMonth, budgetCurrencyCode, monthStartDay) {
+    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading, budgetMonth, budgetCurrencyCode, monthStartDay, displayLocale) {
         if (!startupLoading) {
             val snapshot = withContext(Dispatchers.Default) {
                 val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth, monthStartDay)
@@ -253,6 +254,7 @@ fun HomeScreen(
                     recentDays = recentDays,
                     groupedTransactions = groupedTransactions,
                     currencySummaries = currencySummaries,
+                    transactionText = BuildHomeTransactionText(periodSummary.transactions, displayLocale),
                     isLoaded = true
                 ) to currentMonthBudgetExpense
             }
@@ -551,6 +553,8 @@ fun HomeScreen(
                                     onEdit = { onNavigateToEditTransaction(transaction) },
                                     onClick = { onNavigateToEditTransaction(transaction) },
                                     cardOpacity = homeTxCardOpacity,
+                                    resolvedDateText = homeData.transactionText[transaction.id]?.date,
+                                    resolvedAmountText = homeData.transactionText[transaction.id]?.amount,
                                     resolvedCategoryIcon = categoryIcons[transaction.category to transaction.type] ?: "📋",
                                     resolvedCurrencySymbol = currencySymbols[transaction.currency] ?: "¥",
                                     resolvedIncomeColor = incomeColor,

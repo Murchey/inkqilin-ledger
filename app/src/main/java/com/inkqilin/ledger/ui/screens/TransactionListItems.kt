@@ -66,7 +66,9 @@ fun SwipeableTransactionItem(
     resolvedCategoryIcon: String? = null,
     resolvedCurrencySymbol: String? = null,
     resolvedIncomeColor: Color? = null,
-    resolvedExpenseColor: Color? = null
+    resolvedExpenseColor: Color? = null,
+    resolvedDateText: String? = null,
+    resolvedAmountText: String? = null,
 ) {
     val density = LocalDensity.current
     val menuWidth = 120.dp
@@ -150,7 +152,9 @@ fun SwipeableTransactionItem(
                 resolvedCategoryIcon = resolvedCategoryIcon,
                 resolvedCurrencySymbol = resolvedCurrencySymbol,
                 resolvedIncomeColor = resolvedIncomeColor,
-                resolvedExpenseColor = resolvedExpenseColor
+                resolvedExpenseColor = resolvedExpenseColor,
+                resolvedDateText = resolvedDateText,
+                resolvedAmountText = resolvedAmountText,
             )
         }
     }
@@ -172,13 +176,15 @@ fun TransactionItem(
     resolvedCategoryIcon: String? = null,
     resolvedCurrencySymbol: String? = null,
     resolvedIncomeColor: Color? = null,
-    resolvedExpenseColor: Color? = null
+    resolvedExpenseColor: Color? = null,
+    resolvedDateText: String? = null,
+    resolvedAmountText: String? = null,
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val dateStr = remember(transaction.date, locale) {
+    val dateStr = resolvedDateText ?: remember(transaction.date, locale) {
         SimpleDateFormat("MM月dd日", locale).format(Date(transaction.date))
     }
-    val amountText = remember(transaction.amount, locale) { String.format(locale, "%.2f", transaction.amount) }
+    val amountText = resolvedAmountText ?: remember(transaction.amount, locale) { String.format(locale, "%.2f", transaction.amount) }
     val icon = resolvedCategoryIcon ?: viewModel.allCategories.collectAsState().value.firstOrNull {
         it.name == transaction.category && it.type == transaction.type
     }?.icon ?: "📋"

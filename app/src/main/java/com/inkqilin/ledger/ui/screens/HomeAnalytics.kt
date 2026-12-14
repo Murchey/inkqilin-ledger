@@ -176,8 +176,21 @@ internal data class HomeData(
     val recentDays: List<Pair<String, Double>> = emptyList(),
     val groupedTransactions: List<DayTransactionGroup> = emptyList(),
     val currencySummaries: Map<String, CurrencyPeriodSummary> = emptyMap(),
+    val transactionText: Map<Long, HomeTransactionText> = emptyMap(),
     val isLoaded: Boolean = false
 )
+
+internal data class HomeTransactionText(val date: String, val amount: String)
+
+internal fun BuildHomeTransactionText(transactions: List<Transaction>, locale: java.util.Locale): Map<Long, HomeTransactionText> {
+    val dateFormat = java.text.SimpleDateFormat("MM月dd日", locale)
+    return transactions.associate { transaction ->
+        transaction.id to HomeTransactionText(
+            dateFormat.format(java.util.Date(transaction.date)),
+            String.format(locale, "%.2f", transaction.amount),
+        )
+    }
+}
 
 internal data class PeriodSummary(
     val transactions: List<Transaction> = emptyList(),
