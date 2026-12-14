@@ -774,7 +774,8 @@ fun MainScreen(
                 customPrimaryColorHex = customPrimaryColorHex,
                 onTabSelected = { route, index ->
                     selectedTabRoute = route
-                    scope.launch { pagerState.animateScrollToPage(index) }
+                    // 点击直接切到目标页；手势滑动仍由 Pager 驱动。
+                    scope.launch { pagerState.scrollToPage(index) }
                 },
                 onShowFabMenu = { showFabMenu = true },
                 onAlbumFabTrigger = { albumFabTrigger.value = true },

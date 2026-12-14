@@ -1,6 +1,7 @@
 package com.inkqilin.ledger.util
 
 import android.content.Context
+import com.inkqilin.ledger.service.AiApiMode
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -602,6 +603,28 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
 
     val aiModel: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[AI_MODEL_KEY] ?: "gpt-4o"
+    }
+
+    private val aiApiModeKey = stringPreferencesKey("ai_api_mode")
+    private val ocrApiModeKey = stringPreferencesKey("ocr_api_mode")
+    private val monthStartDayKey = intPreferencesKey("month_start_day")
+
+    val aiApiMode = context.dataStore.data.map { AiApiMode.fromStored(it[aiApiModeKey]) }
+    val ocrApiMode = context.dataStore.data.map { AiApiMode.fromStored(it[ocrApiModeKey]) }
+    val monthStartDay = context.dataStore.data.map { (it[monthStartDayKey] ?: 1).coerceIn(1, 31) }
+
+    suspend fun saveApiConfig(ocr: Boolean, key: String, url: String, model: String, mode: AiApiMode) {
+        context.dataStore.edit {
+            it[if (ocr) OCR_API_KEY_KEY else AI_API_KEY_KEY] = key.trim()
+            it[if (ocr) OCR_BASE_URL_KEY else AI_BASE_URL_KEY] = url.trim()
+            it[if (ocr) OCR_MODEL_KEY else AI_MODEL_KEY] = model.trim()
+            it[if (ocr) ocrApiModeKey else aiApiModeKey] = mode.name
+        }
+    }
+
+    suspend fun setMonthStartDay(day: Int) {
+        require(day in 1..31)
+        context.dataStore.edit { it[monthStartDayKey] = day }
     }
 
     val albumEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->

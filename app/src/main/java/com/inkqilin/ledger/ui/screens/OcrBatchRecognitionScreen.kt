@@ -1,5 +1,8 @@
 package com.inkqilin.ledger.ui.screens
 
+import com.inkqilin.ledger.service.AiApiMode
+import com.inkqilin.ledger.service.AiApiProtocol
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,13 +53,13 @@ import com.inkqilin.ledger.ui.theme.LiquidRadius
 import com.inkqilin.ledger.ui.theme.LiquidSpace
 import com.inkqilin.ledger.ui.theme.LiquidType
 import com.inkqilin.ledger.ui.theme.tabularNumbers
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -73,6 +76,7 @@ fun OcrBatchRecognitionScreen(
     val scope = rememberCoroutineScope()
     val ocrApiKey by viewModel.ocrApiKey.collectAsState()
     val ocrBaseUrl by viewModel.ocrBaseUrl.collectAsState()
+    val apiMode by viewModel.ocrApiMode.collectAsState()
     val ocrModel by viewModel.ocrModel.collectAsState()
     val albumEnabled by viewModel.albumEnabled.collectAsState()
     val albumPhotos by viewModel.allAlbumPhotos.collectAsState()
@@ -173,6 +177,7 @@ fun OcrBatchRecognitionScreen(
                         // 次操作：仍用 OutlinedButton（保留按钮角色与禁用态语义），只把配色换成品牌色
                         OutlinedButton(
                             onClick = { selectedImages = emptyList() },
+                            enabled = !isRecognizing,
                             modifier = Modifier.weight(1f).height(50.dp),
                             shape = RoundedCornerShape(LiquidRadius.Xs),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.brand),
@@ -185,16 +190,26 @@ fun OcrBatchRecognitionScreen(
                         val pillShape = remember { RoundedCornerShape(percent = 50) }
                         Button(
                             onClick = {
-                                if (ocrApiKey.isEmpty()) {
-                                    Toast.makeText(context, "请先在设置中配置 AI API Key", Toast.LENGTH_LONG).show()
-                                } else {
+                                if (ocrApiKey.isBlank()) {
+                                    Toast.makeText(context, "请先在设置中配置 OCR API Key", Toast.LENGTH_LONG).show()
+                                } else if (!isRecognizing) {
+                                    isRecognizing = true
                                     scope.launch {
-                                        isRecognizing = true
-                                        val results = performOcr(context, selectedImages, ocrApiKey, ocrBaseUrl, ocrModel)
-                                        recognizedTransactions = results
-                                        isRecognizing = false
-                                        if (results.isEmpty()) {
-                                            Toast.makeText(context, "未能从图片中识别出有效交易，请确保图片清晰或检查 API 配置", Toast.LENGTH_LONG).show()
+                                        try {
+                                            val result = performOcr(context, selectedImages, ocrApiKey, ocrBaseUrl, ocrModel, apiMode)
+                                            recognizedTransactions = result.transactions
+                                            val message = when {
+                                                result.failedImages > 0 && result.transactions.isNotEmpty() ->
+                                                    "部分识别失败（${result.failedImages} 张）：${result.firstError}"
+                                                result.failedImages > 0 -> result.firstError
+                                                result.transactions.isEmpty() -> "图片中未识别到交易，请确认账单清晰可读"
+                                                else -> null
+                                            }
+                                            if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        } catch (e: IllegalArgumentException) {
+                                            Toast.makeText(context, e.message ?: "请检查 OCR 配置", Toast.LENGTH_LONG).show()
+                                        } finally {
+                                            isRecognizing = false
                                         }
                                     }
                                 }
@@ -452,9 +467,10 @@ fun ImageThumbnail(uri: Uri) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val scheme = MaterialTheme.colorScheme
-    val bitmap = remember(uri) {
-        val inputStream = context.contentResolver.openInputStream(uri)
-        BitmapFactory.decodeStream(inputStream)
+    val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { decodeOcrBitmap(context, uri, 512) }.getOrNull()
+        }
     }
 
     LiquidCard(
@@ -470,9 +486,10 @@ fun ImageThumbnail(uri: Uri) {
         ) {
             // 缩略图贴到卡片左边缘，圆角由 LiquidCard 的 clip 统一裁切
             Box(modifier = Modifier.size(100.dp)) {
-                if (bitmap != null) {
+                val thumbnail = bitmap
+                if (thumbnail != null) {
                     Image(
-                        bitmap = bitmap.asImageBitmap(),
+                        bitmap = thumbnail.asImageBitmap(),
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -686,114 +703,99 @@ data class RecognizedTransaction(
     val type: TransactionType
 )
 
+private data class OcrBatchResult(
+    val transactions: List<RecognizedTransaction>,
+    val failedImages: Int,
+    val firstError: String?,
+)
+
+private val ocrHttpClient = OkHttpClient.Builder()
+    .callTimeout(90, TimeUnit.SECONDS)
+    .readTimeout(80, TimeUnit.SECONDS)
+    .build()
+
 private suspend fun performOcr(
     context: Context,
     uris: List<Uri>,
     apiKey: String,
     baseUrl: String,
-    model: String
-): List<RecognizedTransaction> = withContext(Dispatchers.IO) {
+    model: String,
+    apiMode: AiApiMode
+): OcrBatchResult = withContext(Dispatchers.IO) {
+    val endpoint = AiApiProtocol.endpoint(baseUrl, apiMode)
+    require(model.isNotBlank()) { "请在设置中填写支持图片识别的 OCR 模型" }
     val results = mutableListOf<RecognizedTransaction>()
-    val client = OkHttpClient.Builder()
-        .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
-
-    val jsonRegex = Regex("```(?:json)?\\s*([\\s\\S]*?)\\s*```", RegexOption.MULTILINE)
-
+    var failedImages = 0
+    var firstError: String? = null
     for (uri in uris) {
+        ensureActive()
         try {
-            val base64Image = uriToBase64(context, uri) ?: continue
-
-            val json = JSONObject().apply {
-                put("model", model)
-                put("messages", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("role", "user")
-                        put("content", JSONArray().apply {
-                            put(JSONObject().apply {
-                                put("type", "text")
-                                val currentTime = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-                                put("text", "你是一个极其严谨的账单识别专家。当前时间：$currentTime。你的任务是逐行扫描图片，识别并提取图中的【每一笔】交易记录，严禁遗漏任何一条可见的账单。即使图片包含长列表、多栏数据或微小的文字，也必须全部识别。对于每一笔交易，请严格返回如下格式的 JSON 数组（不要包含任何额外说明或 markdown 块）：\n[{\"date\": \"YYYY-MM-DD\", \"amount\": 0.0, \"category\": \"分类名称\", \"note\": \"具体商品或服务名称\", \"type\": \"EXPENSE\"或\"INCOME\"}]。\n\n规则：\n1. 必须识别【所有】可见的交易，不得有选择性地忽略。\n2. 如果图片中没有日期或日期不完整，请使用当前时间 $currentTime。\n3. 分类名称请归纳为：餐饮, 交通, 购物, 娱乐, 居住, 医疗, 教育, 人情, 投资, 收入, 其他。如果无法确定分类，必须使用“其他”。\n4. 备注请填入具体的交易内容，如“瑞幸咖啡”或“美团外卖”。\n5. 每条记录必须包含 category 字段，不允许为空。")
-                            })
-                            put(JSONObject().apply {
-                                put("type", "image_url")
-                                put("image_url", JSONObject().apply {
-                                    put("url", "data:image/jpeg;base64,$base64Image")
-                                })
-                            })
-                        })
-                    })
-                })
-                put("temperature", 0.0)
-            }
-
-            val request = Request.Builder()
-                .url("${baseUrl.removeSuffix("/")}/chat/completions")
-                .header("Authorization", "Bearer $apiKey")
-                .post(json.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-
-            val response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = response.body?.string() ?: ""
-                val responseJson = JSONObject(body)
-                val content = responseJson.getJSONArray("choices")
-                    .getJSONObject(0)
-                    .getJSONObject("message")
-                    .getString("content")
-
-                val match = jsonRegex.find(content)
-                val jsonString = if (match != null) {
-                    match.groupValues[1].trim()
-                } else {
-                    content.trim()
-                }
-
-                if (jsonString.isBlank() || !jsonString.startsWith("[")) continue
-
-                val jsonArray = JSONArray(jsonString)
-
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.getJSONObject(i)
-                    if (!obj.has("amount")) continue
-
-                    val amount = obj.optDouble("amount", -1.0)
-                    if (amount < 0) continue
-
-                    val dateStr = obj.optString("date", "")
-                    val date = try {
-                        java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(dateStr) ?: Date()
-                    } catch (_: Exception) {
-                        Date()
-                    }
-
-                    results.add(RecognizedTransaction(
-                        date = date,
-                        amount = amount,
-                        category = obj.optString("category", "其他").ifBlank { "其他" },
-                        note = obj.optString("note", ""),
-                        type = if (obj.optString("type", "EXPENSE") == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE
-                    ))
-                }
-            }
+            val base64Image = uriToBase64(context, uri)
+                ?: throw IllegalArgumentException("无法读取图片，请重新选择")
+            val currentTime = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+            val prompt = "你是一个极其严谨的账单识别专家。当前时间：$currentTime。你的任务是逐行扫描图片，识别并提取图中的【每一笔】交易记录，严禁遗漏任何一条可见的账单。即使图片包含长列表、多栏数据或微小的文字，也必须全部识别。对于每一笔交易，请严格返回如下格式的 JSON 数组（不要包含任何额外说明或 markdown 块）：\n[{\"date\": \"YYYY-MM-DD\", \"amount\": 0.0, \"category\": \"分类名称\", \"note\": \"具体商品或服务名称\", \"type\": \"EXPENSE\"或\"INCOME\"}]。\n\n规则：\n1. 必须识别【所有】可见的交易，不得有选择性地忽略。\n2. 如果图片中没有日期或日期不完整，请使用当前日期 ${currentTime.substring(0, 10)}。\n3. 分类名称请归纳为：餐饮, 交通, 购物, 娱乐, 居住, 医疗, 教育, 人情, 投资, 收入, 其他。如果无法确定分类，必须使用“其他”。\n4. 备注请填入具体的交易内容，如“瑞幸咖啡”或“美团外卖”。\n5. 每条记录必须包含 category 字段，不允许为空。"
+            val json = AiApiProtocol.body(apiMode, model, prompt, base64Image)
+            val payload = requestOcrCompletion(ocrHttpClient, endpoint, apiKey, json.toString(), apiMode)
+            results.addAll(parseOcrResponse(payload, mode = apiMode))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            failedImages++
+            if (firstError == null) firstError = when (e) {
+                is IllegalArgumentException -> e.message ?: "识别结果无效"
+                is java.net.SocketTimeoutException -> "识别请求超时，请重试"
+                is IOException -> "无法连接识别服务，请检查网络和 OCR 地址"
+                else -> "识别服务返回格式异常，请检查模型是否支持图片识别"
+            }
         }
     }
-    results
+    OcrBatchResult(results, failedImages, firstError)
 }
 
 private fun uriToBase64(context: Context, uri: Uri): String? {
+    val bitmap = decodeOcrBitmap(context, uri, 4096) ?: return null
     return try {
-        val inputStream = context.contentResolver.openInputStream(uri)
-        val bitmap = BitmapFactory.decodeStream(inputStream)
-        if (bitmap == null) return null
-        val outputStream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 70, outputStream)
-        val bytes = outputStream.toByteArray()
-        Base64.encodeToString(bytes, Base64.NO_WRAP)
-    } catch (_: Exception) {
-        null
+        ByteArrayOutputStream().use { output ->
+            if (bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+            } else null
+        }
+    } finally {
+        bitmap.recycle()
     }
+}
+
+private fun decodeOcrBitmap(context: Context, uri: Uri, maxEdge: Int): Bitmap? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    val edge = maxOf(bounds.outWidth, bounds.outHeight)
+    while (edge / sample > maxEdge) sample *= 2
+    val bitmap = resolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
+    val orientation = runCatching {
+        resolver.openInputStream(uri)?.use {
+            android.media.ExifInterface(it).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL,
+            )
+        }
+    }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+    val matrix = android.graphics.Matrix()
+    when (orientation) {
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(270f); matrix.postScale(-1f, 1f) }
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+    }
+    if (matrix.isIdentity) return bitmap
+    val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    if (oriented !== bitmap) bitmap.recycle()
+    return oriented
 }

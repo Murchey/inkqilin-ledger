@@ -134,7 +134,6 @@ internal fun MainNavGraph(
                     key = { page ->
                         bottomItemsState.value.getOrNull(page)?.route ?: "pending_page_$page"
                     },
-                    // 只组合当前页，避免首页打开时提前构建统计和设置页面。
                 ) { page ->
                     // 列表缩短时，丢弃上一轮测量中已经失效的页面。
                     val pageRoute = bottomItemsState.value.getOrNull(page)?.route
@@ -169,10 +168,10 @@ internal fun MainNavGraph(
                                 navController.navigateSingle("asset_management")
                             }
                         )
-                        "statistics" -> StatisticsScreen(viewModel, navController, isActive = pagerState.currentPage == page)
+                        "statistics" -> StatisticsScreen(viewModel, navController, isActive = pagerState.settledPage == page)
                         "album" -> AlbumScreen(
                             viewModel = viewModel,
-                            isActive = pagerState.currentPage == bottomItems.indexOfFirst { it.route == "album" },
+                            isActive = pagerState.settledPage == bottomItems.indexOfFirst { it.route == "album" },
                             fabTrigger = albumFabTrigger.value,
                             onFabTriggered = { albumFabTrigger.value = false }
                         )
@@ -212,6 +211,7 @@ internal fun MainNavGraph(
                             onNavigateToOCRConfig = {
                                 navController.navigateSingle("ocr_config")
                             },
+                            onNavigateToAIConfig = { navController.navigateSingle("ai_config") },
                             onNavigateToBillImport = {
                                 navController.navigateSingle("bill_import")
                             },

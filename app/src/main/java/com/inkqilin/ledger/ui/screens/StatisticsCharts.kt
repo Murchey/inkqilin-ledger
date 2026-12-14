@@ -104,7 +104,7 @@ internal fun AnimatedBarChart(
             when {
                 value >= 10000 -> "${String.format("%.1f", value / 10000)}w"
                 value >= 1000 -> String.format("%.0f", value)
-                else -> String.format("%.2f", value)
+                else -> com.inkqilin.ledger.util.FormatMoney(value)
             }
         }
     }
@@ -221,7 +221,7 @@ internal fun CategoryPieChart(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = String.format("%.2f", total),
+                    text = com.inkqilin.ledger.util.FormatMoney(total),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface

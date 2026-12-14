@@ -1,6 +1,9 @@
 package com.inkqilin.ledger.ui.theme
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -192,8 +195,17 @@ object LiquidColors {
         warn = Color(0xFFFFB020)
     )
 
-    /** 按是否暗色取一套值。 */
-    fun of(isDark: Boolean): LiquidPalette = if (isDark) Dark else Light
+    internal fun paletteForTheme(isDark: Boolean, primary: Color, onPrimary: Color): LiquidPalette =
+        (if (isDark) Dark else Light).copy(brand = primary, onBrand = onPrimary)
+
+    /** 表面使用既有配色，交互颜色与应用主题同步。 */
+    @Composable
+    fun of(isDark: Boolean): LiquidPalette {
+        val scheme = MaterialTheme.colorScheme
+        return remember(isDark, scheme.primary, scheme.onPrimary) {
+            paletteForTheme(isDark, scheme.primary, scheme.onPrimary)
+        }
+    }
 }
 
 /**

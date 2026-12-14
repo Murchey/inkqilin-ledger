@@ -28,7 +28,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,9 +36,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
-import com.inkqilin.ledger.ui.component.LiquidCard
-import com.inkqilin.ledger.ui.component.LiquidMaterial
-import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -62,6 +58,7 @@ fun SettingsScreen(
     onNavigateToCurrencyManagement: () -> Unit = {},
 
     onNavigateToOCRConfig: () -> Unit = {},
+    onNavigateToAIConfig: () -> Unit = {},
     onNavigateToBillImport: () -> Unit = {},
     onNavigateToCloudBackup: () -> Unit = {}
 ) {
@@ -263,9 +260,6 @@ fun SettingsScreen(
     val renQingEnabled by renQingViewModel.renQingEnabled.collectAsState()
     // exportProgressState / importProgress 见函数开头（exportLauncher 需要先声明）
 
-    // 页面水平边距改由每张 LiquidCard / 分区标题自己持有（LiquidSpace.PagePadding），
-    // 列表本身不再统一加边距，避免卡片被二次缩进。
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     // 底栏是 overlay：MainScreen 实测的叠加高度已包含 dock 与 navigationBars 安全区，
     // 末尾留白只按它计算，不再额外叠加安全区（避免 inset 重复计数）。
     val bottomOverlayHeight = LocalBottomOverlayHeight.current
@@ -284,20 +278,17 @@ fun SettingsScreen(
             versionName = viewModel.getCurrentVersionName(context)
         )
         Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
-        LiquidCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-            material = LiquidMaterial.Glass,
-            size = LiquidSize.Md,
-            isDark = isDark
+        SettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
         ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("基础版", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (appMode == AppMode.BASIC) FontWeight.Bold else FontWeight.Normal) },
-                    supportingContent = { Text("注重隐私保护，软件不会对本地数据进行任何计算采集", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("基础版", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (appMode == AppMode.BASIC) FontWeight.Bold else FontWeight.Normal) },
+                    supportingContent = { Text("注重隐私保护，软件不会对本地数据进行任何计算采集", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = {
                         RadioButton(
                             selected = appMode == AppMode.BASIC,
-                            onClick = { viewModel.setAppMode(AppMode.BASIC) }
+                            onClick = null
                         )
                     },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { viewModel.setAppMode(AppMode.BASIC) },
@@ -310,7 +301,7 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "智能版",
-                                style = LiquidType.ListTitle,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                                 fontWeight = FontWeight.Normal
                             )
@@ -331,8 +322,8 @@ fun SettingsScreen(
                     },
                     supportingContent = {
                         Text(
-                            "AI 分析暂不可用，当前版本仅提供基础版功能",
-                            style = LiquidType.Caption,
+                            "AI 暂不可用，当前为基础版",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -351,7 +342,7 @@ fun SettingsScreen(
         item(key = "settings_widgets") {
         SettingsSectionHeader("桌面小组件", "余额显示与刷新", widgetSectionExpanded) { viewModel.toggleSettingsExpand("widget") }
         SettingsDrawer(visible = widgetSectionExpanded) {
-            // 面板自身的卡片在不可改的 WidgetSettingsPanel.kt 里，这里补上与其它卡片一致的页面边距
+            // 小组件面板与其它设置分组对齐。
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding)) {
                 WidgetSettingsPanel(viewModel)
             }
@@ -370,27 +361,39 @@ fun SettingsScreen(
         )
         }
 
+        item(key = "settings_accounting_month") {
+            AccountingMonthSetting(viewModel)
+        }
+
+        item(key = "settings_ai_api") {
+            ListItem(
+                headlineContent = { Text("AI API 协议配置", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text("OpenAI Chat、Responses 或 Anthropic") },
+                trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null) },
+                colors = settingsListItemColors(),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    .settingsRowClickable(onNavigateToAIConfig),
+            )
+        }
+
         item(key = "settings_categories") {
         SettingsSectionHeader("分类管理", "账单分类与自动分类规则", categorySectionExpanded) { viewModel.toggleSettingsExpand("category") }
         SettingsDrawer(visible = categorySectionExpanded) {
-        LiquidCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-            material = LiquidMaterial.Glass,
-            size = LiquidSize.Md,
-            isDark = isDark
+        SettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
         ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("账单标签（类别）管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("添加、修改或删除收支分类及人情标签", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("账单标签（类别）管理", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("添加、修改或删除收支分类及人情标签", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToCategoryManagement() },
                     colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("备注自动识别关键词管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("配置关键词自动选择账单分类", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("备注自动识别关键词管理", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("配置关键词自动选择账单分类", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Search) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToKeywordCategoryManagement() },
                     colors = settingsListItemColors()
@@ -420,16 +423,13 @@ fun SettingsScreen(
         item(key = "settings_data") {
         SettingsSectionHeader("数据管理", "导入、导出与数据备份", dataSectionExpanded) { viewModel.toggleSettingsExpand("data") }
         SettingsDrawer(visible = dataSectionExpanded) {
-        LiquidCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
-            material = LiquidMaterial.Glass,
-            size = LiquidSize.Md,
-            isDark = isDark
+        SettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding)
         ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("数据备份", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("本地备份 / 腾讯云 COS 云备份，可恢复账本", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("数据备份", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("本地备份 / 腾讯云 COS 云备份，可恢复账本", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Lock) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToCloudBackup() },
@@ -437,8 +437,8 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("储存空间管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("查看相册/备份/缓存占用并清理", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("储存空间管理", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("查看相册/备份/缓存占用并清理", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { showStorageSheet = true },
@@ -446,8 +446,8 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("导出账单", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("选择时间范围，导出 Excel 或 CSV", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("导出账单", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("选择时间范围，导出 Excel 或 CSV", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.ExitToApp) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     colors = settingsListItemColors()
@@ -536,9 +536,9 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("下载账单模板", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    headlineContent = { Text("下载账单模板", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                     // 右侧“下载”按钮会占去一列宽度，说明文字再长就会在 392dp 机型上只剩一个孤字换行。
-                    supportingContent = { Text("导出可填写的 Excel 模板", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    supportingContent = { Text("导出可填写的 Excel 模板", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     trailingContent = {
                         TextButton(
@@ -553,8 +553,8 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("导入账单", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("支持本APP、微信、支付宝账单格式导入", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("导入账单", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("支持本APP、微信、支付宝账单格式导入", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Add) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToBillImport() },
                     colors = settingsListItemColors()
@@ -562,16 +562,16 @@ fun SettingsScreen(
                 if (renQingEnabled) {
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("联系人管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text("添加、编辑或删除人情联系人", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        headlineContent = { Text("联系人管理", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text("添加、编辑或删除人情联系人", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                         modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToContactManagement() },
                         colors = settingsListItemColors()
                     )
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("导出人情账单", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text("选择时间范围并导出人情来往记录", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        headlineContent = { Text("导出人情账单", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text("选择时间范围并导出人情来往记录", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.ExitToApp) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         colors = settingsListItemColors()
@@ -638,8 +638,8 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("导出联系人", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text("导出全部人情联系人", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        headlineContent = { Text("导出联系人", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text("导出全部人情联系人", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.ExitToApp) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         colors = settingsListItemColors(),
@@ -676,15 +676,12 @@ fun SettingsScreen(
             aboutSectionExpanded
         ) { viewModel.toggleSettingsExpand("about") }
         SettingsDrawer(visible = aboutSectionExpanded) {
-            LiquidCard(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-                material = LiquidMaterial.Glass,
-                size = LiquidSize.Md,
-                isDark = isDark
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
             ) {
                 ListItem(
-                    headlineContent = { Text("关于 墨麒麟记账", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("版本、开源仓库与使用引导", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("关于 墨麒麟记账", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("版本、开源仓库与使用引导", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                     trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { showAboutSheet = true },

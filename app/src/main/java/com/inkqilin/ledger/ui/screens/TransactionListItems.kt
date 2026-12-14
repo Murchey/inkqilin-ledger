@@ -78,8 +78,7 @@ fun SwipeableTransactionItem(
         offsetX = newOffset
     }
 
-    val fallbackExpenseColorHex by viewModel.expenseColor.collectAsState()
-    val expenseColor = resolvedExpenseColor ?: Color(fallbackExpenseColorHex.toColorInt())
+    val expenseColor = resolvedExpenseColor ?: Color(viewModel.expenseColor.collectAsState().value.toColorInt())
     val cardAlpha = cardOpacity.coerceIn(0.08f, 1f)
     val trackAlpha = (cardAlpha * 0.45f).coerceIn(0.06f, 0.55f)
     // 未滑开时不组合操作按钮，避免半透明卡片下图标透出重叠
@@ -180,19 +179,15 @@ fun TransactionItem(
         SimpleDateFormat("MM月dd日", locale).format(Date(transaction.date))
     }
     val amountText = remember(transaction.amount, locale) { String.format(locale, "%.2f", transaction.amount) }
-    val allCategories by viewModel.allCategories.collectAsState()
-    val allAssets by viewModel.allAssets.collectAsState()
-    val incomeColorHex by viewModel.incomeColor.collectAsState()
-    val expenseColorHex by viewModel.expenseColor.collectAsState()
-    val icon = resolvedCategoryIcon ?: allCategories.firstOrNull {
+    val icon = resolvedCategoryIcon ?: viewModel.allCategories.collectAsState().value.firstOrNull {
         it.name == transaction.category && it.type == transaction.type
     }?.icon ?: "📋"
     val isIncome = transaction.type == TransactionType.INCOME
-    val currencySymbol = resolvedCurrencySymbol ?: allAssets.firstOrNull {
+    val currencySymbol = resolvedCurrencySymbol ?: viewModel.allAssets.collectAsState().value.firstOrNull {
         it.code == transaction.currency
     }?.symbol ?: "¥"
-    val incomeColor = resolvedIncomeColor ?: Color(incomeColorHex.toColorInt())
-    val expenseColor = resolvedExpenseColor ?: Color(expenseColorHex.toColorInt())
+    val incomeColor = resolvedIncomeColor ?: Color(viewModel.incomeColor.collectAsState().value.toColorInt())
+    val expenseColor = resolvedExpenseColor ?: Color(viewModel.expenseColor.collectAsState().value.toColorInt())
 
     val interactionSource = remember { MutableInteractionSource() }
     // 卡片材质统一交给 LiquidCard（Glass）：实色底 + 细边、圆角 / 内边距都由组件按 size 决定，

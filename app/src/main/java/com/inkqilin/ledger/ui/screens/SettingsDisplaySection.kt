@@ -35,9 +35,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
-import com.inkqilin.ledger.ui.component.LiquidCard
-import com.inkqilin.ledger.ui.component.LiquidMaterial
-import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -73,15 +70,12 @@ internal fun SettingsDisplaySection(
             ThemeMode.DARK -> "深色模式"
         }, sectionExpanded) { viewModel.toggleSettingsExpand("display") }
         SettingsDrawer(visible = sectionExpanded) {
-        LiquidCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-            material = LiquidMaterial.Glass,
-            size = LiquidSize.Md,
-            isDark = isDark
+        SettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
         ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("深浅色模式", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    headlineContent = { Text("深浅色模式", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = {
                         Text(
                             when (themeMode) {
@@ -89,7 +83,7 @@ internal fun SettingsDisplaySection(
                                 ThemeMode.LIGHT -> "浅色模式"
                                 ThemeMode.DARK -> "深色模式"
                             },
-                            style = LiquidType.Caption,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -120,7 +114,7 @@ internal fun SettingsDisplaySection(
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("收入展示颜色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    headlineContent = { Text("收入展示颜色", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                     trailingContent = {
                         // 40dp 命中容器由 ColorPickerButton 自身提供，这里不再重复包一层，避免双层底色叠加变深
                         ColorPickerButton(
@@ -133,7 +127,7 @@ internal fun SettingsDisplaySection(
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("支出展示颜色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    headlineContent = { Text("支出展示颜色", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                     trailingContent = {
                         // 40dp 命中容器由 ColorPickerButton 自身提供，这里不再重复包一层，避免双层底色叠加变深
                         ColorPickerButton(
@@ -146,13 +140,12 @@ internal fun SettingsDisplaySection(
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("主题色", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text(if (customPrimaryColorHex != null) "自定义" else "默认靛蓝", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("主题色", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text(if (customPrimaryColorHex != null) "自定义" else "默认蓝色", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Icon(
                             if (displaySettingsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = null,
-                            modifier = Modifier.clickable { viewModel.toggleSettingsExpand("display_colors") },
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -418,12 +411,12 @@ internal fun SettingsDisplaySection(
                 val homeBgPathForRow by viewModel.homeBgImagePath.collectAsState()
                 val homeBgOpacityForRow by viewModel.homeBgOpacity.collectAsState()
                 ListItem(
-                    headlineContent = { Text("首页背景图", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                    headlineContent = { Text("首页背景图", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                     supportingContent = {
                         Text(
                             if (homeBgPathForRow.isNullOrBlank()) "未设置 · 点击选择图片"
                             else "已设置 · 不透明度 ${(homeBgOpacityForRow * 100).toInt()}%",
-                            style = LiquidType.Caption,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },

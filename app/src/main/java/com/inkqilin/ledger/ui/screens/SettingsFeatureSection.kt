@@ -26,7 +26,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,9 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
-import com.inkqilin.ledger.ui.component.LiquidCard
-import com.inkqilin.ledger.ui.component.LiquidMaterial
-import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -70,22 +66,18 @@ internal fun SettingsFeatureSection(
     val autoRecordEnabled by viewModel.autoRecordEnabled.collectAsState()
     val ocrEnabled by viewModel.ocrEnabled.collectAsState()
     val albumEnabled by viewModel.albumEnabled.collectAsState()
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         SettingsSectionHeader("功能开关", if (renQingEnabled) "人情账本已启用" else "按需开启页面功能", expand("feature")) { viewModel.toggleSettingsExpand("feature") }
         SettingsDrawer(visible = expand("feature")) {
-            LiquidCard(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-                material = LiquidMaterial.Glass,
-                size = LiquidSize.Md,
-                isDark = isDark
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
             ) {
                 Column {
                     ListItem(
-                        headlineContent = { Text("人情账本", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                        headlineContent = { Text("人情账本", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = {
                             Text(
                                 if (renQingEnabled) "已启用，底部导航栏显示人情页面" else "未启用；首次使用可按需开启",
-                                style = LiquidType.Caption,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
@@ -97,11 +89,11 @@ internal fun SettingsFeatureSection(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                     ListItem(
-                        headlineContent = { Text("记账相册", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                        headlineContent = { Text("记账相册", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = {
                             Text(
                                 if (albumEnabled) "已启用，底部导航栏显示相册页面" else "未启用；需要时再开启",
-                                style = LiquidType.Caption,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
@@ -124,16 +116,13 @@ internal fun SettingsFeatureSection(
         val multiCurrencyEnabled by viewModel.multiCurrencyEnabled.collectAsState()
         SettingsSectionHeader("多币种管理", if (multiCurrencyEnabled) "已启用" else "未启用", expand("currency")) { viewModel.toggleSettingsExpand("currency") }
         SettingsDrawer(visible = expand("currency")) {
-        LiquidCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-            material = LiquidMaterial.Glass,
-            size = LiquidSize.Md,
-            isDark = isDark
+        SettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
         ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("多币种资金管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text(if (multiCurrencyEnabled) "已启用，首页显示多币种卡片" else "未启用", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("多币种资金管理", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text(if (multiCurrencyEnabled) "已启用，首页显示多币种卡片" else "未启用", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Switch(checked = multiCurrencyEnabled, onCheckedChange = { viewModel.setMultiCurrencyEnabled(it) })
                     },
@@ -143,8 +132,8 @@ internal fun SettingsFeatureSection(
                 if (multiCurrencyEnabled) {
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("币种卡片管理", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text("添加、编辑或删除币种金额卡片", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        headlineContent = { Text("币种卡片管理", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text("添加、编辑或删除币种金额卡片", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = { SettingsLeadingIcon(Icons.Default.Info) },
                         modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToCurrencyManagement() },
                         colors = settingsListItemColors()
@@ -169,16 +158,13 @@ internal fun SettingsFeatureSection(
 
         SettingsSectionHeader("更新检测", if (checkUpdateEnabled) "启动时自动检查" else "已关闭", expand("update")) { viewModel.toggleSettingsExpand("update") }
         SettingsDrawer(visible = expand("update")) {
-        LiquidCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-            material = LiquidMaterial.Glass,
-            size = LiquidSize.Md,
-            isDark = isDark
+        SettingsGroupCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
         ) {
             Column {
                 ListItem(
-                    headlineContent = { Text("启动时检测新版本", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text(if (checkUpdateEnabled) "已启用，启动时自动检测 Gitee 新版本" else "已关闭", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("启动时检测新版本", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text(if (checkUpdateEnabled) "已启用，启动时自动检测 Gitee 新版本" else "已关闭", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Switch(checked = checkUpdateEnabled, onCheckedChange = { viewModel.setCheckUpdateEnabled(it) })
                     },
@@ -187,8 +173,8 @@ internal fun SettingsFeatureSection(
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("更新检测仓库", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("Gitee: $updateRepo", maxLines = 2, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("更新检测仓库", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("Gitee: $updateRepo", maxLines = 2, fontSize = 12.sp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Edit) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable {
                         updateRepoInput = updateRepo
@@ -198,8 +184,8 @@ internal fun SettingsFeatureSection(
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("GitHub 下载仓库", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("GitHub: $githubRepo", maxLines = 2, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("GitHub 下载仓库", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("GitHub: $githubRepo", maxLines = 2, fontSize = 12.sp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Share) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable {
                         githubRepoInput = githubRepo
@@ -209,8 +195,8 @@ internal fun SettingsFeatureSection(
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
                 ListItem(
-                    headlineContent = { Text("检查更新", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("立即检测是否有新版本，有则弹出更新", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("检查更新", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("立即检测是否有新版本，有则弹出更新", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Refresh) },
                     modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { viewModel.triggerManualUpdateCheck() },
                     colors = settingsListItemColors()
@@ -219,7 +205,7 @@ internal fun SettingsFeatureSection(
                 // 代理源选择
                 Box {
                     ListItem(
-                        headlineContent = { Text("使用代理源", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
+                        headlineContent = { Text("使用代理源", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
                         supportingContent = {
                             val displayText = if (updateProxyUrl in com.inkqilin.ledger.util.PROXY_SOURCES) {
                                 val idx = com.inkqilin.ledger.util.PROXY_SOURCES.indexOf(updateProxyUrl)
@@ -228,7 +214,7 @@ internal fun SettingsFeatureSection(
                                 "自定义: $updateProxyUrl"
                             }
                             // 代理地址较长：允许两行，避免 392dp 机型上只剩半截 URL 加省略号。
-                            Text(displayText, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(displayText, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
                         modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { showProxyDropdown = true },
                         colors = settingsListItemColors()
@@ -391,17 +377,14 @@ internal fun SettingsFeatureSection(
             onClick = { viewModel.toggleSettingsExpand("lab") }
         )
         SettingsDrawer(visible = expand("lab")) {
-            LiquidCard(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp),
-                material = LiquidMaterial.Glass,
-                size = LiquidSize.Md,
-                isDark = isDark
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding).padding(bottom = 24.dp)
             ) {
                 Column {
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("测试系统通知", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("发送一条测试通知，确认系统通知权限和声音正常", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("测试系统通知", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("发送一条测试通知，确认系统通知权限和声音正常", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = { SettingsLeadingIcon(Icons.Default.Notifications) },
                     trailingContent = {
                         TextButton(onClick = { onSendTestNotification() }) { Text("测试") }
@@ -411,8 +394,8 @@ internal fun SettingsFeatureSection(
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
                 ListItem(
-                    headlineContent = { Text("OCR账单识别", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("通过 AI 识别图片账单并批量导入", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text("OCR账单识别", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                    supportingContent = { Text("通过 AI 识别图片账单并批量导入", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = {
                         Switch(
                             checked = ocrEnabled,
@@ -425,8 +408,8 @@ internal fun SettingsFeatureSection(
                 if (ocrEnabled) {
                     Spacer(modifier = Modifier.height(0.5.dp))
                     ListItem(
-                        headlineContent = { Text("OCR 识别 API 配置", style = LiquidType.ListTitle, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text(if (ocrApiKey.isEmpty()) "点击配置 API Key" else "已配置 API Key", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        headlineContent = { Text("OCR 识别 API 配置", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text(if (ocrApiKey.isEmpty()) "点击配置 API Key" else "已配置 API Key", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToOCRConfig() },
                         colors = settingsListItemColors()

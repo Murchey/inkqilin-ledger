@@ -75,8 +75,10 @@ fun LazyListScope.StatisticsBodyItems(
     categoryTransactionCounts: Map<String, Int>,
     barChartData: List<Pair<String, Double>>,
     previousTotal: Double,
-    changePercent: Double,
+    periodComparison: PeriodComparison,
     selectedPeriod: TimePeriod,
+    monthStartDay: Int,
+    periodRange: LongRange,
     startDate: Long,
     endDate: Long,
     categories: List<com.inkqilin.ledger.data.Category>,
@@ -115,7 +117,7 @@ fun LazyListScope.StatisticsBodyItems(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${currencySymbol}${String.format("%.2f", totalAmount)}",
+                    text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(totalAmount)}",
                     style = LiquidType.DisplayM.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -153,32 +155,48 @@ fun LazyListScope.StatisticsBodyItems(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val isUp = changePercent >= 0
-                            Icon(
-                                imageVector = if (isUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = if (isUp) expenseColor else incomeColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${if (isUp) "+" else ""}${String.format("%.1f", changePercent)}%",
-                                style = LiquidType.ListTitle.tabularNumbers(),
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isUp) expenseColor else incomeColor
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "上期 ${currencySymbol}${String.format("%.2f", previousTotal)}",
-                                style = LiquidType.Caption.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            when (periodComparison) {
+                                // 上期没有记录时百分比没有意义，只陈述事实，避免 +100% 这类误导数字。
+                                PeriodComparison.NoPreviousData -> Text(
+                                    text = "上期无记录",
+                                    style = LiquidType.Caption,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                is PeriodComparison.Change -> {
+                                    val changePercent = periodComparison.percent
+                                    val isUp = changePercent >= 0
+                                    Icon(
+                                        imageVector = if (isUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = if (isUp) expenseColor else incomeColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "${if (isUp) "+" else ""}${String.format("%.1f", changePercent)}%",
+                                        style = LiquidType.ListTitle.tabularNumbers(),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isUp) expenseColor else incomeColor
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "上期 $currencySymbol${com.inkqilin.ledger.util.FormatMoney(previousTotal)}",
+                                        style = LiquidType.Caption.tabularNumbers(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
-                    val avgDailyExpense = remember(filteredTransactions, selectedPeriod) {
+                    val avgDailyExpense = remember(totalAmount, selectedPeriod, periodRange, startDate, endDate) {
                         val days = when (selectedPeriod) {
                             TimePeriod.WEEK -> 7
-                            TimePeriod.MONTH -> Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)
+                            TimePeriod.MONTH -> {
+                                val zone = java.time.ZoneId.systemDefault()
+                                val first = java.time.Instant.ofEpochMilli(periodRange.first).atZone(zone).toLocalDate()
+                                val last = java.time.Instant.ofEpochMilli(periodRange.last).atZone(zone).toLocalDate()
+                                (java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1).toInt()
+                            }
                             TimePeriod.YEAR -> 365
                             TimePeriod.CUSTOM -> {
                                 val diff = endDate - startDate
@@ -194,12 +212,12 @@ fun LazyListScope.StatisticsBodyItems(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "日均支出",
+                            text = if (selectedType == TransactionType.EXPENSE) "日均支出" else "日均收入",
                             style = LiquidType.Caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${currencySymbol}${String.format("%.2f", avgDailyExpense)}",
+                            text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(avgDailyExpense)}",
                             style = LiquidType.ListTitle.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -304,7 +322,7 @@ fun LazyListScope.StatisticsBodyItems(
                                         modifier = Modifier.align(Alignment.CenterHorizontally)
                                     ) {
                                         Text(
-                                            text = "$label · ${currencySymbol}${String.format("%.2f", value)}",
+                                            text = "$label · $currencySymbol${com.inkqilin.ledger.util.FormatMoney(value)}",
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                             color = MaterialTheme.colorScheme.inverseOnSurface,
                                             fontSize = 12.sp,
@@ -400,11 +418,15 @@ fun LazyListScope.StatisticsBodyItems(
                 }
             }
         } else {
-            items(categoryTotals, key = { "cat_${it.first}" }) { (categoryName, total) ->
+            val largestCategoryTotal = categoryTotals.maxOf { it.second }
+            items(categoryTotals, key = { "cat_${selectedType.name}_${it.first}" }) { (categoryName, total) ->
                 val percentage = if (totalAmount > 0) (total / totalAmount).toFloat() else 0f
+                val barFraction = if (largestCategoryTotal > 0) {
+                    (total / largestCategoryTotal).toFloat().coerceIn(0f, 1f)
+                } else 0f
                 val accentColor = if (selectedType == TransactionType.EXPENSE) expenseColor else incomeColor
                 val category = categories.find { it.name == categoryName && it.type == selectedType }
-                val displayColor = category?.color?.let { Color(android.graphics.Color.parseColor(it)) } ?: accentColor
+                val displayColor = category?.color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: accentColor
 
                 val density = LocalDensity.current
                 val menuWidth = 80.dp
@@ -418,9 +440,8 @@ fun LazyListScope.StatisticsBodyItems(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LiquidSpace.PagePadding, vertical = 4.dp)
-                        // 外层裁剪圆角与 LiquidCard(Md) 的 24dp 对齐，避免卡片圆角被裁切
-                        .clip(RoundedCornerShape(LiquidRadius.Md))
+                        .padding(horizontal = LiquidSpace.PagePadding, vertical = 2.dp)
+                        .clip(RoundedCornerShape(LiquidRadius.Sm))
                 ) {
                     // 滑动展示的编辑按钮
                     Box(
@@ -463,11 +484,12 @@ fun LazyListScope.StatisticsBodyItems(
                                 interactionSource = cardInteractionSource,
                                 indication = null
                             ) {
-                                val dateRange = getDateRangeForPeriod(selectedPeriod, startDate, endDate)
+                                val dateRange = getDateRangeForPeriod(selectedPeriod, startDate, endDate, monthStartDay)
                                 navController.navigateSingle("category_transactions/$categoryName/${selectedType.name}?startDate=${dateRange.first}&endDate=${dateRange.second}")
                             },
                         material = LiquidMaterial.Glass,
-                        size = LiquidSize.Md,
+                        size = LiquidSize.Sm,
+                        contentPadding = 10.dp,
                         isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                     ) {
                         Column {
@@ -476,7 +498,7 @@ fun LazyListScope.StatisticsBodyItems(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                     Text(category?.icon ?: "📋", modifier = Modifier.padding(end = 8.dp))
                                     Text(
                                         text = categoryName,
@@ -484,30 +506,26 @@ fun LazyListScope.StatisticsBodyItems(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "${currencySymbol}${String.format("%.2f", total)}",
+                                    text = "$currencySymbol${com.inkqilin.ledger.util.FormatMoney(total)}",
                                     style = LiquidType.ListTitle.tabularNumbers(),
                                     fontWeight = FontWeight.SemiBold,
-                                    color = displayColor
+                                    color = accentColor
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val animatedPercentage by animateFloatAsState(
-                                targetValue = percentage,
-                                animationSpec = MotionSprings.interactive(), // iOS-like bouncy progress
-                                label = "categoryPercentage"
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(6.dp)
+                                    .height(4.dp)
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
-                                        .fillMaxWidth(fraction = animatedPercentage)
+                                        .fillMaxWidth(fraction = barFraction)
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(displayColor)
                                 )

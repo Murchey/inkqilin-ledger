@@ -1,6 +1,11 @@
 package com.inkqilin.ledger.util
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.inkqilin.ledger.data.migrations.RoomMigrations
 import com.inkqilin.ledger.data.AppDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -251,6 +256,41 @@ object CloudBackupManager {
         return true
     }
 
+    /** 在临时数据库上合并备份 WAL、执行迁移和完整性检查。 */
+    internal fun prepareRestoreDatabase(context: Context, main: ByteArray, wal: ByteArray?): ByteArray {
+        require(main.size >= 100 && hasSqliteMagic(main)) { "备份数据库头无效" }
+        val name = "restore_check_" + UUID.randomUUID()
+        val file = context.getDatabasePath(name)
+        try {
+            file.parentFile?.mkdirs()
+            file.writeBytes(main)
+            if (wal != null && wal.isNotEmpty()) File(file.path + "-wal").writeBytes(wal)
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY) {
+                throw SQLiteDatabaseCorruptException("备份数据库已损坏")
+            }.use { source ->
+                source.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                    check(cursor.moveToFirst() && cursor.getString(0) == "ok") { "备份数据库完整性检查失败" }
+                }
+                source.rawQuery("SELECT 1 FROM transactions LIMIT 1", null).use { it.moveToFirst() }
+            }
+            val database = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                .addMigrations(*RoomMigrations.ALL)
+                .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+                .build()
+            try {
+                database.openHelper.writableDatabase.query("PRAGMA quick_check").use { cursor ->
+                    check(cursor.moveToFirst() && cursor.getString(0) == "ok") { "备份数据库完整性检查失败" }
+                }
+            } finally {
+                database.close()
+            }
+            check(File(file.path + "-wal").length() == 0L) { "无法合并备份日志" }
+            return file.readBytes()
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     /**
      * 用备份 zip 覆盖本地库。
      * 会先校验 SQLite 文件头，并自动做「恢复前安全副本」；失败时回滚。
@@ -282,6 +322,14 @@ object CloudBackupManager {
         val wal = context.getDatabasePath("$DB_NAME-wal")
         val shm = context.getDatabasePath("$DB_NAME-shm")
 
+        val validatedDb = try {
+            prepareRestoreDatabase(context, mainDb, files["$DB_NAME-wal"])
+        } catch (e: Exception) {
+            throw IllegalArgumentException("备份损坏或数据库版本不兼容，已取消恢复", e)
+        }
+        AppDatabase.closeAndClear()
+        com.inkqilin.ledger.data.repository.LedgerRepositories.clear()
+
         // 恢复前安全副本（放在应用私有目录，便于失败回滚）
         val safetyDir = File(localBackupDir(context), "pre_restore")
         safetyDir.mkdirs()
@@ -297,14 +345,11 @@ object CloudBackupManager {
         if (wal.exists()) runCatching { wal.copyTo(walSafety, overwrite = true) }
         if (shm.exists()) runCatching { shm.copyTo(shmSafety, overwrite = true) }
 
-        AppDatabase.closeAndClear()
-        com.inkqilin.ledger.data.repository.LedgerRepositories.clear()
-
         try {
             dbFile.parentFile?.mkdirs()
             wal.delete()
             shm.delete()
-            dbFile.outputStream().use { it.write(mainDb) }
+            dbFile.writeBytes(validatedDb)
             // 恢复相册图片（包内 album_photos/）
             runCatching {
                 val albumDir = File(context.filesDir, "album_photos")
@@ -317,7 +362,7 @@ object CloudBackupManager {
                     }
                 }
             }
-            // 不恢复包内 wal/shm，避免与新主库不一致；下次打开会重建
+            // WAL 已在临时库合并，SHM 由 SQLite 重建。
             // 恢复应用设置（主题/备份计划/COS 等）；旧备份无此文件则跳过
             files[SETTINGS_ENTRY]?.toString(Charsets.UTF_8)?.let { settingsJson ->
                 runCatching {

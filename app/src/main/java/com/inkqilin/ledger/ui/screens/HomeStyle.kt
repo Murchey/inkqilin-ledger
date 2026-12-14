@@ -58,12 +58,12 @@ internal fun Modifier.frostedGlass(
     isDark: Boolean
 ): Modifier = this
     .background(
-        color = LiquidColors.of(isDark).cardGlass,
+        color = (if (isDark) LiquidColors.Dark else LiquidColors.Light).cardGlass,
         shape = shape
     )
     .border(
         width = 1.dp,
-        color = LiquidColors.of(isDark).borderThin,
+        color = (if (isDark) LiquidColors.Dark else LiquidColors.Light).borderThin,
         shape = shape
     )
 

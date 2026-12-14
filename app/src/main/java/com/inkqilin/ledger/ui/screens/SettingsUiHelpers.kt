@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
@@ -36,9 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkqilin.ledger.data.*
 import com.inkqilin.ledger.ui.*
-import com.inkqilin.ledger.ui.component.LiquidCard
-import com.inkqilin.ledger.ui.component.LiquidMaterial
-import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.*
@@ -96,28 +95,23 @@ internal fun SettingsSectionHeader(
         ),
         label = "settingsDrawerArrow",
     )
-    // 分区标题与卡片同一条左边缘：水平边距由标题自己持有（LazyColumn 不再加页面边距），
-    // 上 24dp（LiquidSpace.SectionGap）/ 下 8dp 为 spec 的分区间距。
-    Row(
+    ListItem(
+        headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = { Text(summary) },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.rotate(arrowRotation),
+            )
+        },
+        colors = settingsListItemColors(),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LiquidSpace.PagePadding)
-            .padding(top = LiquidSpace.SectionGap, bottom = 8.dp)
-            .clip(RoundedCornerShape(LiquidRadius.Xs))
-            .clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = LiquidType.BarTitle, color = MaterialTheme.colorScheme.onSurface)
-            Text(summary, style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(
-            imageVector = Icons.Default.KeyboardArrowDown,
-            contentDescription = if (expanded) "收起" else "展开",
-            modifier = Modifier.rotate(arrowRotation).size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+            .padding(horizontal = LiquidSpace.PagePadding, vertical = 4.dp)
+            .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
+            .settingsRowClickable(onClick),
+    )
 }
 
 /**
@@ -144,72 +138,68 @@ internal fun SettingsLeadingIcon(icon: ImageVector, contentDescription: String? 
     }
 }
 
-/**
- * 设置行统一按压态。
- *
- * 卡片本身是 24dp 圆角，而 ListItem 默认的波纹是直角矩形，按下时会在圆角卡里出现一块方形高亮。
- * 这里把行的可点击区域与波纹一起裁成 14dp 圆角，形状与卡片协调，点击范围也与视觉一致。
- */
 internal fun Modifier.settingsRowClickable(onClick: () -> Unit): Modifier =
-    this
-        .clip(RoundedCornerShape(LiquidRadius.Xs))
+    fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(4.dp))
         .clickable(role = Role.Button, onClick = onClick)
 
-/** 设置项 ListItem 配色：容器透明，让 LiquidCard 的玻璃材质透出来。 */
+@Composable
+internal fun SettingsGroupCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    OutlinedCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        content = content,
+    )
+}
+
 @Composable
 internal fun settingsListItemColors(): ListItemColors =
     ListItemDefaults.colors(containerColor = Color.Transparent)
 
-/**
- * 「应用版本」分区顶部的模式卡（spec D）：Hero 材质 + 纯品牌色圆形 App 图标 + 名称 / 副标题 / 版本号。
- *
- * 纯展示，无点击、无状态；[appMode] 只用于决定副标题文案，[versionName] 由调用点读取。
- */
 @Composable
 internal fun SettingsAppHeroCard(appMode: AppMode, versionName: String) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
 
-    LiquidCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LiquidSpace.PagePadding),
-        material = LiquidMaterial.Hero,
-        size = LiquidSize.Lg,
-        isDark = isDark
+    SettingsGroupCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 modifier = Modifier
-                    // 大字体下不再被 38dp 固高裁切；常规字阶仍为 38dp
-                    .sizeIn(minWidth = 38.dp, minHeight = 38.dp)
-                    // 新反馈：图标容器改纯品牌色，不再用 brand→brandAlt 渐变
-                    .background(color = palette.brand, shape = CircleShape),
+                    .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                    .background(color = scheme.primaryContainer, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "墨",
-                    style = LiquidType.BarTitle,
-                    color = Color.White
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onPrimaryContainer
                 )
             }
             Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "墨麒麟记账",
-                    style = LiquidType.CardTitle,
+                    style = MaterialTheme.typography.titleMedium,
                     color = scheme.onSurface
                 )
                 Text(
                     text = if (appMode == AppMode.SMART) "智能版 · 本机数据 + AI 分析" else "基础版 · 数据仅存本机",
-                    style = LiquidType.Caption,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant
                 )
             }
             Text(
                 text = versionName,
-                style = LiquidType.Micro.tabularNumbers(),
+                style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
         }

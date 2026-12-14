@@ -120,11 +120,10 @@ internal data class BudgetMonth(val year: Int, val monthIndex: Int) {
     val label: String get() = BudgetMonthLabel(year, monthIndex)
 }
 
-internal fun CurrentBudgetMonth(calendar: Calendar = Calendar.getInstance()): BudgetMonth =
-    BudgetMonth(
-        year = calendar.get(Calendar.YEAR),
-        monthIndex = calendar.get(Calendar.MONTH)
-    )
+internal fun CurrentBudgetMonth(calendar: Calendar = Calendar.getInstance(), monthStartDay: Int = 1): BudgetMonth {
+    val month = com.inkqilin.ledger.util.accountingMonthAt(calendar.timeInMillis, monthStartDay, calendar.timeZone.toZoneId())
+    return BudgetMonth(month.year, month.monthValue - 1)
+}
 
 internal fun BudgetMonthLabel(year: Int, monthIndex: Int): String =
     String.format(Locale.US, "%d.%02d", year, monthIndex + 1)
@@ -181,18 +180,18 @@ internal fun BuildBudgetMonthExpense(
     transactions: List<Transaction>,
     year: Int,
     monthIndex: Int,
-    currencyCode: String
+    currencyCode: String,
+    monthStartDay: Int = 1,
 ): Double {
     val targetCurrency = currencyCode.trim().ifBlank { "CNY" }
-    val calendar = Calendar.getInstance()
+    val range = com.inkqilin.ledger.util.accountingMonthRange(java.time.YearMonth.of(year, monthIndex + 1), monthStartDay)
     var total = 0.0
     for (transaction in transactions) {
         if (transaction.type != TransactionType.EXPENSE) continue
         val transactionCurrency = transaction.currency.trim().ifBlank { "CNY" }
         if (!transactionCurrency.equals(targetCurrency, ignoreCase = true)) continue
         if (!transaction.amount.isFinite()) continue
-        calendar.timeInMillis = transaction.date
-        if (calendar.get(Calendar.YEAR) == year && calendar.get(Calendar.MONTH) == monthIndex) {
+        if (transaction.date in range) {
             total += transaction.amount
         }
     }

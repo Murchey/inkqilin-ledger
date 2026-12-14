@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +61,8 @@ import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.motion.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.AppMode
+import com.inkqilin.ledger.util.accountingMonthAt
+import com.inkqilin.ledger.util.accountingMonthRange
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.abs
@@ -69,6 +72,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavController, isActive: Boolean = true) {
+    val monthStartDay by viewModel.monthStartDay.collectAsState()
     val transactions by viewModel.allTransactions.collectAsState()
     val categories by viewModel.allCategories.collectAsState()
     val incomeColorHex by viewModel.incomeColor.collectAsState()
@@ -84,7 +88,6 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     val aiAnalysisFailed by viewModel.aiAnalysisFailed.collectAsState()
     val aiAnalysisLoading by viewModel.aiAnalysisLoading.collectAsState()
     val bodyShowPieChart = remember { mutableStateOf(false) }
-    val bodyCategoryToEdit = remember { mutableStateOf<com.inkqilin.ledger.data.Category?>(null) }
     val allUserAssets by viewModel.allUserAssets.collectAsState()
     val userAssetTotalValue by viewModel.userAssetTotalValue.collectAsState()
     val allAssetFlows by viewModel.allAssetFlows.collectAsState()
@@ -98,7 +101,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     var showSubFilterBar by rememberSaveable { mutableStateOf(false) }
     var selectedCurrencyCode by rememberSaveable { mutableStateOf<String?>(null) }
     
-    var categoryToEdit by remember { mutableStateOf<Category?>(null) }
+    val categoryToEdit = remember { mutableStateOf<Category?>(null) }
     
     var startDate by rememberSaveable { mutableStateOf(
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0) }.timeInMillis
@@ -116,8 +119,10 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         selectedWeekOffset = null
     }
 
-    // 非当前页只保留占位内容，避免 Pager 过渡期间执行全量统计计算。
-    if (!isActive) {
+    // 首次停稳后才构建统计内容；相邻页仍驻留时保留内容和计算缓存。
+    var hasLoadedContent by remember { mutableStateOf(isActive) }
+    LaunchedEffect(isActive) { if (isActive) hasLoadedContent = true }
+    if (!isActive && !hasLoadedContent) {
         StatisticsLoadingSkeleton()
         return
     }
@@ -163,17 +168,17 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         return
     }
 
-    val filteredByPeriod = remember(transactions, selectedPeriod, startDate, endDate) {
+    val filteredByPeriod = remember(transactions, selectedPeriod, startDate, endDate, monthStartDay) {
         if (selectedPeriod == TimePeriod.CUSTOM) {
             val effectiveEnd = endDate + 86400000L - 1
             transactions.filter { it.date in startDate..effectiveEnd }
         } else {
-            filterByPeriod(transactions, selectedPeriod, Calendar.getInstance())
+            filterByPeriod(transactions, selectedPeriod, Calendar.getInstance(), monthStartDay)
         }
     }
 
     // ── 计算当前时间段的起止毫秒 ──
-    val (periodStartMs, periodEndMs) = remember(selectedPeriod, startDate, endDate) {
+    val (periodStartMs, periodEndMs) = remember(selectedPeriod, startDate, endDate, monthStartDay) {
         when (selectedPeriod) {
             TimePeriod.WEEK -> {
                 val c = Calendar.getInstance().apply {
@@ -184,18 +189,9 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 c.timeInMillis to (c.timeInMillis + 7 * 86400000L - 1)
             }
             TimePeriod.MONTH -> {
-                val c = Calendar.getInstance().apply {
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }
-                val end = Calendar.getInstance().apply {
-                    add(Calendar.MONTH, 1)
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }.timeInMillis - 1
-                c.timeInMillis to end
+                val month = com.inkqilin.ledger.util.accountingMonthAt(System.currentTimeMillis(), monthStartDay)
+                val range = com.inkqilin.ledger.util.accountingMonthRange(month, monthStartDay)
+                range.first to range.last
             }
             TimePeriod.YEAR -> {
                 val c = Calendar.getInstance().apply {
@@ -266,8 +262,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     }
 
     // ── 子筛选数据 ──
-    val subFiltered = remember(filteredByPeriod, selectedPeriod, selectedSubFilter, selectedWeekOffset) {
-        val now = Calendar.getInstance()
+    val subFiltered = remember(filteredByPeriod, selectedPeriod, selectedSubFilter, selectedWeekOffset, periodStartMs) {
         when {
             // 本年 → 选择某月
             selectedPeriod == TimePeriod.YEAR && selectedSubFilter != null -> {
@@ -284,23 +279,13 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 }.timeInMillis
                 filteredByPeriod.filter { it.date in start until end }
             }
-            // 本月 → 选择某周
+            // 月内按账期起点每七天分组。
             selectedPeriod == TimePeriod.MONTH && selectedSubFilter != null -> {
-                val weekNum = selectedSubFilter!! // 1-based
-                val monthStart = Calendar.getInstance().apply {
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }
                 val weekStart = Calendar.getInstance().apply {
-                    time = monthStart.time
-                    add(Calendar.DAY_OF_MONTH, (weekNum - 1) * 7)
+                    timeInMillis = periodStartMs
+                    add(Calendar.DAY_OF_MONTH, (selectedSubFilter!! - 1) * 7)
                 }
-                val daysInMonth = now.getActualMaximum(Calendar.DAY_OF_MONTH)
-                val weekEnd = Calendar.getInstance().apply {
-                    time = monthStart.time
-                    add(Calendar.DAY_OF_MONTH, minOf(weekNum * 7, daysInMonth))
-                }
+                val weekEnd = (weekStart.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 7) }
                 filteredByPeriod.filter { it.date in weekStart.timeInMillis until weekEnd.timeInMillis }
             }
             // 本周 → 上周/本周
@@ -341,10 +326,10 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         selectedWeekOffset == null && effectiveCurrencyCode != null &&
         effectiveCurrencyCode.trim().equals(defaultBudgetCurrency, ignoreCase = true)
     ) monthlyBudget else 0.0
-    val budgetMonth = CurrentBudgetMonth()
-    val scoreBudgetExpense = remember(transactions, budgetMonth, defaultBudgetCurrency, scoreBudget > 0.0) {
+    val budgetMonth = CurrentBudgetMonth(monthStartDay = monthStartDay)
+    val scoreBudgetExpense = remember(transactions, budgetMonth, defaultBudgetCurrency, scoreBudget > 0.0, monthStartDay) {
         if (scoreBudget > 0.0) {
-            BuildBudgetMonthExpense(transactions, budgetMonth.year, budgetMonth.monthIndex, defaultBudgetCurrency)
+            BuildBudgetMonthExpense(transactions, budgetMonth.year, budgetMonth.monthIndex, defaultBudgetCurrency, monthStartDay)
         } else {
             0.0
         }
@@ -365,7 +350,7 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         BuildCategoryTransactionCounts(filteredTransactions)
     }
 
-    val previousPeriodTransactions = remember(transactions, selectedPeriod, effectiveCurrencyCode, startDate, endDate) {
+    val previousPeriodTransactions = remember(transactions, selectedPeriod, selectedType, effectiveCurrencyCode, startDate, endDate, monthStartDay, periodStartMs) {
         val prevRange = when (selectedPeriod) {
             TimePeriod.WEEK -> {
                 val c = Calendar.getInstance().apply {
@@ -377,18 +362,9 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 c.timeInMillis to (c.timeInMillis + 7 * 86400000L)
             }
             TimePeriod.MONTH -> {
-                val c = Calendar.getInstance().apply {
-                    add(Calendar.MONTH, -1)
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }
-                val end = Calendar.getInstance().apply {
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-                c.timeInMillis to end
+                val month = accountingMonthAt(periodStartMs, monthStartDay).minusMonths(1)
+                val range = accountingMonthRange(month, monthStartDay)
+                range.first to range.last
             }
             TimePeriod.YEAR -> {
                 val c = Calendar.getInstance().apply {
@@ -416,9 +392,9 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     }
 
     val previousTotal = previousPeriodTransactions.sumOf { it.amount }
-    val changePercent = if (previousTotal > 0) ((totalAmount - previousTotal) / previousTotal * 100) else if (totalAmount > 0) 100.0 else 0.0
+    val periodComparison = ComparePeriods(totalAmount, previousTotal)
 
-    val barChartData = remember(subFiltered, selectedPeriod, selectedType, selectedCurrencyCode, multiCurrencyEnabled, effectiveCurrencyCode, selectedSubFilter, selectedWeekOffset) {
+    val barChartData = remember(subFiltered, selectedPeriod, selectedType, selectedCurrencyCode, multiCurrencyEnabled, effectiveCurrencyCode, selectedSubFilter, selectedWeekOffset, periodStartMs, periodEndMs, startDate, endDate) {
         val currencyFilter: (Transaction) -> Boolean = { t ->
             effectiveCurrencyCode == null || t.currency == effectiveCurrencyCode
         }
@@ -470,8 +446,20 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                     groups.add("$day" to sum)
                 }
             }
-            // 本月 + 子筛选某周 / 本周 + 子筛选 → 该周每日
-            isSubFiltered && (selectedPeriod == TimePeriod.MONTH || selectedPeriod == TimePeriod.WEEK) -> {
+            selectedPeriod == TimePeriod.MONTH && selectedSubFilter != null -> {
+                val day = Calendar.getInstance().apply {
+                    timeInMillis = periodStartMs
+                    add(Calendar.DAY_OF_MONTH, (selectedSubFilter!! - 1) * 7)
+                }
+                repeat(7) {
+                    if (day.timeInMillis <= periodEndMs) {
+                        groups.add(day.get(Calendar.DAY_OF_MONTH).toString() to amountForDay(day.timeInMillis))
+                        day.add(Calendar.DAY_OF_MONTH, 1)
+                    }
+                }
+            }
+            // 本周的子筛选按星期显示。
+            isSubFiltered && selectedPeriod == TimePeriod.WEEK -> {
                 val dayNames = listOf("日", "一", "二", "三", "四", "五", "六")
                 // 取 subFiltered 中最早的交易日期所在周的周一
                 val firstDate = subFiltered.map { it.date }.minOrNull() ?: System.currentTimeMillis()
@@ -507,17 +495,10 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                 }
             }
             TimePeriod.MONTH -> {
-                val cal = Calendar.getInstance()
-                val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                for (day in 1..daysInMonth) {
-                    val c = Calendar.getInstance().apply {
-                        set(Calendar.DAY_OF_MONTH, day)
-                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                    }
-                    val start = c.timeInMillis
-                    val sum = amountForDay(start)
-                    groups.add("$day" to sum)
+                val day = Calendar.getInstance().apply { timeInMillis = periodStartMs }
+                while (day.timeInMillis <= periodEndMs) {
+                    groups.add(day.get(Calendar.DAY_OF_MONTH).toString() to amountForDay(day.timeInMillis))
+                    day.add(Calendar.DAY_OF_MONTH, 1)
                 }
             }
             TimePeriod.YEAR -> {
@@ -551,10 +532,12 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     }
 
     val safeAreaBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 裁剪的是独立的列表视口，而不是包含底部留白的列表节点。
+    Box(Modifier.fillMaxSize().padding(bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current)).clipToBounds()) {
     LazyColumn(
         state = statisticsListState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = maxOf(safeAreaBottom, LocalBottomOverlayHeight.current) + 16.dp)
+        contentPadding = PaddingValues(bottom = 16.dp)
     ) {
         item(key = "period_tabs") {
             // 区间分段控件：LiquidCard(Glass, Sm) 作外框，内部四个选项等分；
@@ -639,7 +622,10 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
                     val subOptions = when (selectedPeriod) {
                         TimePeriod.YEAR -> (1..12).map { "${it}月" }
                         TimePeriod.MONTH -> {
-                            val daysInMonth = Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)
+                            val daysInMonth = java.time.temporal.ChronoUnit.DAYS.between(
+                                java.time.Instant.ofEpochMilli(periodStartMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                                java.time.Instant.ofEpochMilli(periodEndMs + 1).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                            ).toInt()
                             (1..((daysInMonth + 6) / 7)).map { "第${it}周" }
                         }
                         TimePeriod.WEEK -> listOf("上周", "本周")
@@ -785,20 +771,6 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             }
         }
 
-        if (allUserAssets.isNotEmpty()) {
-        StatisticsAssetSummaryItem(
-            allUserAssets = allUserAssets,
-            userAssetTotalValue = userAssetTotalValue,
-            assetValueChange = assetValueChange,
-            assetChangePercent = assetChangePercent,
-            assetPeriodEndValue = assetPeriodEndValue,
-            onNavigateAssets = { navController.navigateSingle("asset_management") },
-            allAssetFlows = allAssetFlows,
-            periodStartMs = periodStartMs,
-            periodEndMs = periodEndMs,
-        )
-        }
-
         if (multiCurrencyEnabled && allAssets.size > 1) {
             item(key = "currency_filter") {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -875,12 +847,14 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             categoryTransactionCounts = categoryTransactionCounts,
             barChartData = barChartData,
             previousTotal = previousTotal,
-            changePercent = changePercent,
+            periodComparison = periodComparison,
             selectedPeriod = selectedPeriod,
+            monthStartDay = monthStartDay,
+            periodRange = periodStartMs..periodEndMs,
             startDate = startDate,
             endDate = endDate,
             categories = categories,
-            categoryToEdit = bodyCategoryToEdit,
+            categoryToEdit = categoryToEdit,
             aiAnalysisResult = aiAnalysisResult,
             aiAnalysisFailed = aiAnalysisFailed,
             aiAnalysisLoading = aiAnalysisLoading,
@@ -894,16 +868,32 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             monthlyBudget = scoreBudget,
             budgetExpense = scoreBudgetExpense,
         )
+
+        if (allUserAssets.isNotEmpty()) {
+            StatisticsAssetSummaryItem(
+                allUserAssets = allUserAssets,
+                userAssetTotalValue = userAssetTotalValue,
+                assetValueChange = assetValueChange,
+                assetChangePercent = assetChangePercent,
+                assetPeriodEndValue = assetPeriodEndValue,
+                onNavigateAssets = { navController.navigateSingle("asset_management") },
+                allAssetFlows = allAssetFlows,
+                periodStartMs = periodStartMs,
+                periodEndMs = periodEndMs,
+            )
+        }
     }
 
-    categoryToEdit?.let { category ->
+    }
+
+    categoryToEdit.value?.let { category ->
         CategoryEditDialog(
             category = category,
             type = category.type,
-            onDismiss = { categoryToEdit = null },
+            onDismiss = { categoryToEdit.value = null },
             onConfirm = { name, icon, color ->
                 viewModel.updateCategory(category.copy(name = name, icon = icon, color = color))
-                categoryToEdit = null
+                categoryToEdit.value = null
             }
         )
     }

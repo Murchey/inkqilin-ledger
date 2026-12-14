@@ -85,14 +85,11 @@ fun HomeScreen(
     val homeBgImagePath by viewModel.homeBgImagePath.collectAsState()
     val homeBgOpacity by viewModel.homeBgOpacity.collectAsState()
     val homeTxCardOpacity by viewModel.homeTxCardOpacity.collectAsState()
-    var selectedYearMonth by rememberSaveable(
-        stateSaver = listSaver(
-            save = { listOf(it.first, it.second) },
-            restore = { it[0] to it[1] }
-        )
-    ) {
-        mutableStateOf(Calendar.getInstance().let { it.get(Calendar.YEAR) to it.get(Calendar.MONTH) })
-    }
+    val monthStartDay by viewModel.monthStartDay.collectAsState()
+    val budgetMonth = CurrentBudgetMonth(monthStartDay = monthStartDay)
+    var pickedMonth by rememberSaveable { mutableStateOf<Int?>(null) }
+    val selectedYearMonth = pickedMonth?.let { it / 12 to it % 12 }
+        ?: (budgetMonth.year to budgetMonth.monthIndex)
     var showMonthPicker by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var enableCardAnimations by remember { mutableStateOf(false) }
@@ -103,8 +100,8 @@ fun HomeScreen(
     val categoryIcons = remember(allCategories) { allCategories.associate { (it.name to it.type) to it.icon } }
     val currencySymbols = remember(allAssets) { allAssets.associate { it.code to it.symbol } }
 
-    // 预算口径：金额与统计都固定取“当前自然月 + 默认资产币种”，不跟随首页月份选择器，也不做汇率换算。
-    val budgetMonth = CurrentBudgetMonth()
+    // 预算口径：金额与统计都固定取“当前记账月 + 默认资产币种”，不跟随首页月份选择器，也不做汇率换算。
+
     val budgetCurrencyCode = defaultAsset?.code?.takeIf { it.isNotBlank() } ?: "CNY"
     val budgetCurrencySymbol = defaultAsset?.symbol?.takeIf { it.isNotBlank() } ?: "¥"
     val isViewingCurrentMonth = selectedYearMonth.first == budgetMonth.year &&
@@ -160,7 +157,7 @@ fun HomeScreen(
                         }
                     }
                     val months = listOf("1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月")
-                    val currentYM = Calendar.getInstance().let { it.get(Calendar.YEAR) to it.get(Calendar.MONTH) }
+                    val currentYM = budgetMonth.year to budgetMonth.monthIndex
                     for (row in 0..3) {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             for (col in 0..2) {
@@ -172,7 +169,7 @@ fun HomeScreen(
                                         .weight(1f)
                                         .padding(4.dp)
                                         .clickable {
-                                            selectedYearMonth = pickerYear to monthIndex
+                                            pickedMonth = if (isCurrent) null else pickerYear * 12 + monthIndex
                                             showMonthPicker = false
                                         },
                                     shape = RoundedCornerShape(14.dp),
@@ -240,20 +237,21 @@ fun HomeScreen(
     // 计算期间保留上一份结果，只有首次无结果时才显示骨架。
     // 空账本也走同一条计算路径：近 7 日趋势必须始终产出 7 个日期刻度，
     // 否则趋势卡在空账本下连“七天标签”都不显示。
-    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading, budgetMonth, budgetCurrencyCode) {
+    LaunchedEffect(allTransactions, selectedYearMonth, startupLoading, budgetMonth, budgetCurrencyCode, monthStartDay) {
         if (!startupLoading) {
             val snapshot = withContext(Dispatchers.Default) {
-                val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth)
+                val periodSummary = BuildPeriodSummary(allTransactions, 2, selectedYearMonth, monthStartDay)
                 // 近 7 日柱与柱顶合计同口径：只算默认资产币种，不做汇率换算。
                 val recentDays = BuildRecentExpenseTrend(allTransactions, budgetCurrencyCode)
-                val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth)
+                val groupedTransactions = BuildDayTransactionGroups(allTransactions, selectedYearMonth, monthStartDay)
                 val currencySummaries = BuildCurrencySummaries(periodSummary.transactions)
                 // 预算固定按当前自然月 + 默认资产币种汇总，不复用所选月份/全部币种的合计。
                 val currentMonthBudgetExpense = BuildBudgetMonthExpense(
                     allTransactions,
                     budgetMonth.year,
                     budgetMonth.monthIndex,
-                    budgetCurrencyCode
+                    budgetCurrencyCode,
+                    monthStartDay,
                 )
                 HomeData(
                     periodSummary = periodSummary,
@@ -507,7 +505,7 @@ fun HomeScreen(
                 items(5, key = { "skeleton_$it" }) {
                     TransactionItemSkeleton()
                 }
-            } else if (allTransactions.isEmpty()) {
+            } else if (homeData.groupedTransactions.isEmpty()) {
                 item(key = "empty") {
                     Box(
                         modifier = Modifier
@@ -519,7 +517,7 @@ fun HomeScreen(
                             Text(text = "\uD83D\uDCDD", fontSize = 36.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "还没有账单记录",
+                                text = if (allTransactions.isEmpty()) "还没有账单记录" else "所选月份暂无账单",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 14.sp
                             )

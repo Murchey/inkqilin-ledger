@@ -64,16 +64,18 @@ import kotlinx.coroutines.launch
 internal fun filterByPeriod(
     transactions: List<Transaction>,
     period: TimePeriod,
-    now: Calendar
+    now: Calendar,
+    monthStartDay: Int = 1,
 ): List<Transaction> {
-    val range = getDateRangeForPeriod(period, now.timeInMillis, now.timeInMillis)
+    val range = getDateRangeForPeriod(period, now.timeInMillis, now.timeInMillis, monthStartDay)
     return transactions.filter { it.date >= range.first && it.date <= range.second }
 }
 
 internal fun getDateRangeForPeriod(
     period: TimePeriod,
     startDate: Long,
-    endDate: Long
+    endDate: Long,
+    monthStartDay: Int = 1,
 ): Pair<Long, Long> {
     return when (period) {
         TimePeriod.WEEK -> {
@@ -86,13 +88,9 @@ internal fun getDateRangeForPeriod(
             cal.timeInMillis to System.currentTimeMillis()
         }
         TimePeriod.MONTH -> {
-            val cal = Calendar.getInstance()
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            cal.timeInMillis to System.currentTimeMillis()
+            val month = com.inkqilin.ledger.util.accountingMonthAt(System.currentTimeMillis(), monthStartDay)
+            val range = com.inkqilin.ledger.util.accountingMonthRange(month, monthStartDay)
+            range.first to range.last
         }
         TimePeriod.YEAR -> {
             val cal = Calendar.getInstance()

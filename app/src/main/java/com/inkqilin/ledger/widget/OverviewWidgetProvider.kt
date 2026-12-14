@@ -29,7 +29,10 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
         val repos = LedgerRepositories.get(context)
         val now = System.currentTimeMillis()
 
-        val (monthStart, monthEnd) = currentMonthRange()
+        val startDay = theme.monthStartDay.first()
+        val month = com.inkqilin.ledger.util.accountingMonthAt(now, startDay)
+        val range = com.inkqilin.ledger.util.accountingMonthRange(month, startDay)
+        val (monthStart, monthEnd) = range.first to range.last
         val income = repos.transactions.getIncomeSumByRangeSync(monthStart, monthEnd)
         val expense = repos.transactions.getExpenseSumByRangeSync(monthStart, monthEnd)
         val budget = theme.monthlyBudget.first()
@@ -63,7 +66,7 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
         rv.setTextColor(R.id.ov_title, subColor)
         rv.setTextViewText(
             R.id.ov_month,
-            if (big) "$nowYearMonth" else "${Calendar.getInstance().get(Calendar.MONTH) + 1}月"
+            if (big) "$nowYearMonth" else "${month.monthValue}月"
         )
         rv.setTextColor(R.id.ov_month, textColor)
         rv.setTextViewText(R.id.ov_income, "收 " + WidgetUtils.amount(showAmount, income))
@@ -92,12 +95,12 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
         if (big) {
             // 预算：与首页 BudgetHalfCard 同一口径（当前自然月 + 默认资产币种），
             // 复用同一套纯逻辑，避免桌面与首页出现两个不同的百分比。
-            val budgetMonth = CurrentBudgetMonth()
+            val budgetMonth = CurrentBudgetMonth(monthStartDay = startDay)
             val budgetCurrencyCode = repos.currencyAssets.getAllAssets().first()
                 .firstOrNull { it.isDefault }?.code?.trim()?.takeIf { it.isNotBlank() } ?: "CNY"
             val monthTransactions = repos.transactions.getTransactionsByDateRange(monthStart, monthEnd).first()
             val budgetExpense = BuildBudgetMonthExpense(
-                monthTransactions, budgetMonth.year, budgetMonth.monthIndex, budgetCurrencyCode
+                monthTransactions, budgetMonth.year, budgetMonth.monthIndex, budgetCurrencyCode, startDay
             )
             val budgetDisplay = BuildOverviewBudgetDisplay(budget, budgetExpense, budgetCurrencyCode)
             rv.setTextViewText(R.id.ov_budget_pct, budgetDisplay.percentText)

@@ -146,6 +146,18 @@ class TransactionViewModel(
         viewModelScope.launch { themeManager.setMultiCurrencyEnabled(enabled) }
     }
 
+    val aiApiMode = themeManager.aiApiMode.stateIn(viewModelScope, SharingStarted.Eagerly, com.inkqilin.ledger.service.AiApiMode.OPENAI)
+    val ocrApiMode = themeManager.ocrApiMode.stateIn(viewModelScope, SharingStarted.Eagerly, com.inkqilin.ledger.service.AiApiMode.OPENAI)
+    val monthStartDay = themeManager.monthStartDay.stateIn(viewModelScope, SharingStarted.Eagerly, 1)
+
+    fun setMonthStartDay(day: Int) {
+        viewModelScope.launch { themeManager.setMonthStartDay(day) }
+    }
+
+    suspend fun saveApiConfig(ocr: Boolean, key: String, url: String, model: String, mode: com.inkqilin.ledger.service.AiApiMode) {
+        themeManager.saveApiConfig(ocr, key, url, model, mode)
+    }
+
     val monthlyBudget: StateFlow<Double> = themeManager.monthlyBudget.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0
     )
@@ -668,6 +680,7 @@ class TransactionViewModel(
             apiKey = { aiApiKey.value },
             baseUrl = { aiBaseUrl.value },
             model = { aiModel.value },
+            mode = { aiApiMode.value },
             dataRange = { aiDataRange.value },
         )
     }

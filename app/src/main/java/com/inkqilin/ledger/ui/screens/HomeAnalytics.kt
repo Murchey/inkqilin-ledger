@@ -203,7 +203,8 @@ internal data class DayTransactionGroup(
 internal fun BuildPeriodSummary(
     allTransactions: List<Transaction>,
     selectedPeriod: Int,
-    selectedYearMonth: Pair<Int, Int>
+    selectedYearMonth: Pair<Int, Int>,
+    monthStartDay: Int = 1,
 ): PeriodSummary {
     val calendar = Calendar.getInstance()
     val transactions = when (selectedPeriod) {
@@ -223,15 +224,8 @@ internal fun BuildPeriodSummary(
             allTransactions.filter { it.date >= calendar.timeInMillis }
         }
         2 -> {
-            val start = Calendar.getInstance().apply {
-                set(selectedYearMonth.first, selectedYearMonth.second, 1, 0, 0, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            val end = Calendar.getInstance().apply {
-                set(selectedYearMonth.first, selectedYearMonth.second + 1, 1, 0, 0, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            allTransactions.filter { it.date in start until end }
+            val range = com.inkqilin.ledger.util.accountingMonthRange(java.time.YearMonth.of(selectedYearMonth.first, selectedYearMonth.second + 1), monthStartDay)
+            allTransactions.filter { it.date in range }
         }
         3 -> {
             val start = Calendar.getInstance().apply {
@@ -305,18 +299,12 @@ internal fun BuildRecentExpenseTrend(
     }
 }
 
-internal fun BuildDayTransactionGroups(allTransactions: List<Transaction>, selectedYearMonth: Pair<Int, Int>): List<DayTransactionGroup> {
-    val monthStart = Calendar.getInstance().apply {
-        set(selectedYearMonth.first, selectedYearMonth.second, 1, 0, 0, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    val monthEnd = Calendar.getInstance().apply {
-        set(selectedYearMonth.first, selectedYearMonth.second + 1, 1, 0, 0, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
+internal fun BuildDayTransactionGroups(
+    allTransactions: List<Transaction>, selectedYearMonth: Pair<Int, Int>, monthStartDay: Int = 1,
+): List<DayTransactionGroup> {
+    val range = com.inkqilin.ledger.util.accountingMonthRange(java.time.YearMonth.of(selectedYearMonth.first, selectedYearMonth.second + 1), monthStartDay)
     return allTransactions
-        .filter { it.date in monthStart until monthEnd }
+        .filter { it.date in range }
         .groupBy { transaction ->
             Calendar.getInstance().apply {
                 timeInMillis = transaction.date

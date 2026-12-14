@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +40,11 @@ fun AIConfigScreen(
     viewModel: TransactionViewModel,
     onBack: () -> Unit
 ) {
+    val apiMode by viewModel.aiApiMode.collectAsState()
+    val otherApiMode by viewModel.ocrApiMode.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var configError by remember { mutableStateOf<String?>(null) }
     val aiApiKey by viewModel.aiApiKey.collectAsState()
     val aiBaseUrl by viewModel.aiBaseUrl.collectAsState()
     val aiModel by viewModel.aiModel.collectAsState()
@@ -48,12 +54,14 @@ fun AIConfigScreen(
     val ocrBaseUrl by viewModel.ocrBaseUrl.collectAsState()
     val ocrModel by viewModel.ocrModel.collectAsState()
 
+    var tempMode by remember { mutableStateOf(apiMode) }
+    LaunchedEffect(apiMode) { tempMode = apiMode }
     var tempApiKey by remember { mutableStateOf(aiApiKey) }
     var tempBaseUrl by remember { mutableStateOf(aiBaseUrl) }
     var tempModel by remember { mutableStateOf(aiModel) }
     var dataRangeExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(aiApiKey, aiBaseUrl, aiModel) {
+    LaunchedEffect(aiApiKey, aiBaseUrl, aiModel, apiMode) {
         tempApiKey = aiApiKey
         tempBaseUrl = aiBaseUrl
         tempModel = aiModel
@@ -153,7 +161,7 @@ fun AIConfigScreen(
             }
         }
 
-        // ── AI API 配置：一张 Glass 卡收纳三个输入框与同步入口 ──
+        // ── AI API 配置：协议选择 + Key / Base URL / 模型 ──
         LiquidCard(
             modifier = Modifier.fillMaxWidth(),
             material = LiquidMaterial.Glass,
@@ -173,6 +181,11 @@ fun AIConfigScreen(
                 )
             }
             Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
+
+            ApiModeSelector(tempMode) { tempMode = it }
+            configError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = tempApiKey,
@@ -219,6 +232,7 @@ fun AIConfigScreen(
                     tempApiKey = ocrApiKey
                     tempBaseUrl = ocrBaseUrl
                     tempModel = ocrModel
+                    tempMode = otherApiMode
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColors(contentColor = palette.brand)
@@ -245,9 +259,9 @@ fun AIConfigScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GuideItem(number = "1", text = "建议使用国内 API 平台的模型（例如硅基流动、智谱清言、阿里云百炼等）")
-                GuideItem(number = "2", text = "支持 OpenAI 格式的 API 接口，使用文本模型即可")
-                GuideItem(number = "3", text = "软件打开后每日自动分析一次，分析失败会在相关卡片显示红色感叹号")
-                GuideItem(number = "4", text = "本软件只负责上传账单统计数据到 API 平台，不上传个人信息")
+                GuideItem(number = "2", text = "支持 OpenAI Chat、Responses 和 Anthropic Messages 协议，使用文本模型即可")
+                GuideItem(number = "3", text = "收支分析目前停用，保存配置不会启动分析")
+                GuideItem(number = "4", text = "启用收支分析后，账单统计数据将发送到配置的 API 服务")
             }
         }
 
@@ -256,11 +270,19 @@ fun AIConfigScreen(
         val saveInteractionSource = remember { MutableInteractionSource() }
         val saveShape = remember { RoundedCornerShape(26.dp) }
         Button(
+            enabled = !saving,
             onClick = {
-                viewModel.setAiApiKey(tempApiKey)
-                viewModel.setAiBaseUrl(tempBaseUrl)
-                viewModel.setAiModel(tempModel)
-                onBack()
+                scope.launch {
+                    saving = true
+                    try {
+                        com.inkqilin.ledger.service.AiApiProtocol.endpoint(tempBaseUrl, tempMode)
+                        require(tempModel.isNotBlank()) { "请填写模型名称" }
+                        viewModel.saveApiConfig(false, tempApiKey, tempBaseUrl, tempModel, tempMode)
+                        onBack()
+                    } catch (e: IllegalArgumentException) {
+                        configError = e.message
+                    } finally { saving = false }
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()

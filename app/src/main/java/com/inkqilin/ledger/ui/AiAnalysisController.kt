@@ -1,5 +1,7 @@
 package com.inkqilin.ledger.ui
 
+import com.inkqilin.ledger.service.AiApiMode
+
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.service.AIAnalysisService
 import com.inkqilin.ledger.service.AiAnalysisResult
@@ -76,6 +78,7 @@ class AiAnalysisController(
         baseUrl: () -> String,
         model: () -> String,
         dataRange: () -> AiDataRange,
+        mode: () -> AiApiMode,
     ) {
         if (_aiAnalysisLoading.value) return
         if (!isSmartMode()) return
@@ -96,6 +99,7 @@ class AiAnalysisController(
                     apiKey(),
                     baseUrl(),
                     model(),
+                    mode(),
                 )
                 val alertsJson = AIAnalysisService.serializeAlerts(result.alerts)
                 themeManager.saveAiAnalysisResult(

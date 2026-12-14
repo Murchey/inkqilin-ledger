@@ -41,7 +41,8 @@ object AIAnalysisService {
         dataRange: AiDataRange,
         apiKey: String,
         baseUrl: String,
-        model: String
+        model: String,
+        mode: AiApiMode = AiApiMode.OPENAI
     ): AiAnalysisResult = withContext(Dispatchers.IO) {
         val calendar = Calendar.getInstance()
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -161,34 +162,11 @@ $previousCategorySummary
   - severity: "warning"(需要关注) 或 "info"(一般信息)
 - 如果数据不足以分析，score默认为60，alerts为空数组"""
 
-        val json = JSONObject().apply {
-            put("model", model)
-            put("messages", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("role", "user")
-                    put("content", prompt)
-                })
-            })
-            put("temperature", 0.3)
+        val request = AiApiProtocol.request(baseUrl, mode, apiKey, AiApiProtocol.body(mode, model, prompt))
+        val content = client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "API 请求失败（HTTP " + response.code + "）" }
+            AiApiProtocol.text(checkNotNull(response.body).string(), mode)
         }
-
-        val request = Request.Builder()
-            .url("${baseUrl.removeSuffix("/")}/chat/completions")
-            .header("Authorization", "Bearer $apiKey")
-            .post(json.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        val response = client.newCall(request).execute()
-        if (!response.isSuccessful) {
-            throw Exception("API请求失败: ${response.code}")
-        }
-
-        val body = response.body?.string() ?: throw Exception("API返回为空")
-        val responseJson = JSONObject(body)
-        val content = responseJson.getJSONArray("choices")
-            .getJSONObject(0)
-            .getJSONObject("message")
-            .getString("content")
 
         parseAiResponse(content)
     }

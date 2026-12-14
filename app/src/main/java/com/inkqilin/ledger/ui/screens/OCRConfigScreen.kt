@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,11 @@ fun OCRConfigScreen(
     viewModel: TransactionViewModel,
     onBack: () -> Unit
 ) {
+    val apiMode by viewModel.ocrApiMode.collectAsState()
+    val otherApiMode by viewModel.aiApiMode.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var configError by remember { mutableStateOf<String?>(null) }
     val ocrApiKey by viewModel.ocrApiKey.collectAsState()
     val ocrBaseUrl by viewModel.ocrBaseUrl.collectAsState()
     val ocrModel by viewModel.ocrModel.collectAsState()
@@ -43,6 +49,8 @@ fun OCRConfigScreen(
     val aiBaseUrl by viewModel.aiBaseUrl.collectAsState()
     val aiModel by viewModel.aiModel.collectAsState()
 
+    var tempMode by remember { mutableStateOf(apiMode) }
+    LaunchedEffect(apiMode) { tempMode = apiMode }
     var tempApiKey by remember { mutableStateOf(ocrApiKey) }
     var tempBaseUrl by remember { mutableStateOf(ocrBaseUrl) }
     var tempModel by remember { mutableStateOf(ocrModel) }
@@ -89,6 +97,9 @@ fun OCRConfigScreen(
             }
             Spacer(modifier = Modifier.height(LiquidSpace.CardGap))
 
+            ApiModeSelector(tempMode) { tempMode = it }
+            configError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = tempApiKey,
                 onValueChange = { tempApiKey = it },
@@ -134,6 +145,7 @@ fun OCRConfigScreen(
                     tempApiKey = aiApiKey
                     tempBaseUrl = aiBaseUrl
                     tempModel = aiModel
+                    tempMode = otherApiMode
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColors(contentColor = palette.brand)
@@ -160,9 +172,9 @@ fun OCRConfigScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OCRGuideItem(number = "1", text = "建议使用国内 API 平台的模型（例如硅基流动、智谱清言、阿里云百炼等）")
-                OCRGuideItem(number = "2", text = "OCR 功能需要视觉模型（名称包含 omni 或 VL 字段）")
-                OCRGuideItem(number = "3", text = "支持 OpenAI 格式的 API 接口")
-                OCRGuideItem(number = "4", text = "本软件只负责上传账单图片到 API 平台，不上传个人信息")
+                OCRGuideItem(number = "2", text = "OCR 功能需要支持图片输入的视觉模型")
+                OCRGuideItem(number = "3", text = "支持 OpenAI Chat、Responses 和 Anthropic Messages 协议")
+                OCRGuideItem(number = "4", text = "识别时会将所选账单图片发送到配置的 API 服务")
             }
         }
 
@@ -171,11 +183,19 @@ fun OCRConfigScreen(
         val saveInteractionSource = remember { MutableInteractionSource() }
         val saveShape = remember { RoundedCornerShape(26.dp) }
         Button(
+            enabled = !saving,
             onClick = {
-                viewModel.setOcrApiKey(tempApiKey)
-                viewModel.setOcrBaseUrl(tempBaseUrl)
-                viewModel.setOcrModel(tempModel)
-                onBack()
+                scope.launch {
+                    saving = true
+                    try {
+                        com.inkqilin.ledger.service.AiApiProtocol.endpoint(tempBaseUrl, tempMode)
+                        require(tempModel.isNotBlank()) { "请填写模型名称" }
+                        viewModel.saveApiConfig(true, tempApiKey, tempBaseUrl, tempModel, tempMode)
+                        onBack()
+                    } catch (e: IllegalArgumentException) {
+                        configError = e.message
+                    } finally { saving = false }
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()
