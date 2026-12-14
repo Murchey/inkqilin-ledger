@@ -272,7 +272,7 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { guideDismissed = true; viewModel.dismissBankGuide() },
             title = { Text("新增银行卡记账") },
-            text = { Text("在资产管理中设置每张银行卡的名称、币种和当前余额。首页滑动切换银行卡，记账时选择支付账户即可联动本地余额。原币种卡仍显示本月结余，历史账单不会自动扣减新账户。") },
+            text = { Text("在资产管理中设置每张银行卡的名称、币种和当前余额。首页上下滑动切换银行卡，记账时选择支付账户即可联动本地余额。原币种卡仍显示本月结余，历史账单不会自动扣减新账户。") },
             confirmButton = { TextButton(onClick = { guideDismissed = true; viewModel.dismissBankGuide(); onNavigateToAssetManagement() }) { Text("设置银行卡") } },
             dismissButton = { TextButton(onClick = { guideDismissed = true; viewModel.dismissBankGuide() }) { Text("稍后设置") } },
         )
@@ -326,6 +326,7 @@ fun HomeScreen(
                             enableAnimations = enableCardAnimations,
                             customColorHex = homeCardColorHex,
                             translucent = translucent,
+                            stackMode = bankAccounts.isNotEmpty(),
                         )
                     }
                     if (bankAccounts.isEmpty()) {

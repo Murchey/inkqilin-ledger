@@ -61,7 +61,8 @@ internal fun SingleCurrencyOverviewCard(
     onMonthClick: () -> Unit,
     enableAnimations: Boolean,
     customColorHex: String? = null,
-    translucent: Boolean = false
+    translucent: Boolean = false,
+    stackMode: Boolean = false,
 ) {
     val symbol = defaultAsset?.symbol ?: "¥"
     val balance = periodIncome - periodExpense
@@ -87,7 +88,8 @@ internal fun SingleCurrencyOverviewCard(
     LiquidCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LiquidSpace.PagePadding),
+            .padding(horizontal = LiquidSpace.PagePadding)
+            .then(if (stackMode) Modifier.fillMaxHeight() else Modifier),
         material = LiquidMaterial.Hero,
         size = LiquidSize.Lg,
         isDark = isDark
@@ -168,7 +170,7 @@ internal fun MultiCurrencyOverviewCards(
             // Glass 材质：每张卡中性，币种色只做小圆点强调
             LiquidCard(
                 modifier = Modifier
-                    .then(if (stackMode) Modifier.fillParentMaxWidth() else Modifier.width(300.dp))
+                    .then(if (stackMode) Modifier.fillParentMaxWidth().fillParentMaxHeight() else Modifier.width(300.dp))
                     .pressScale(interactionSource)
                     .clickable(
                         interactionSource = interactionSource,
