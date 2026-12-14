@@ -62,11 +62,8 @@ enum class AppMode {
     BASIC, SMART
 }
 
-/**
- * 智能版（AI 分析）当前不随应用发布：入口隐藏，历史选择回落为基础版。
- * 需要重新启用时把此常量改为 true，并恢复设置页的智能版入口。
- */
-const val SmartModeAvailable: Boolean = false
+/** 智能版提供用户主动触发的收支分析。 */
+const val SmartModeAvailable: Boolean = true
 
 /** 把持久化的模式字符串收敛为当前可用的模式，非法值与已停用模式都回落基础版。 */
 fun NormalizeAppMode(stored: String?): AppMode {
@@ -144,6 +141,10 @@ class ThemeManager(private val context: Context) {
     private val APP_MODE_KEY = stringPreferencesKey("app_mode")
     private val AI_DATA_RANGE_KEY = stringPreferencesKey("ai_data_range")
     private val AI_LAST_ANALYSIS_DATE_KEY = longPreferencesKey("ai_last_analysis_date")
+    private val AI_REPORT_RANGE_KEY = stringPreferencesKey("ai_report_range")
+    private val AI_REPORT_TIME_KEY = longPreferencesKey("ai_report_time")
+    val aiReportRange = context.dataStore.data.map { it[AI_REPORT_RANGE_KEY] }
+    val aiReportTime = context.dataStore.data.map { it[AI_REPORT_TIME_KEY] }
     private val AI_SCORE_KEY = intPreferencesKey("ai_score")
     private val AI_SCORE_LABEL_KEY = stringPreferencesKey("ai_score_label")
     private val AI_SCORE_EXPLANATION_KEY = stringPreferencesKey("ai_score_explanation")
@@ -854,7 +855,6 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
     }
 
     suspend fun setAppMode(mode: AppMode) {
-        // 智能版已停用：即使调用方传入 SMART，也只落库基础版，避免隐藏的 AI 入口被重新激活。
         val stored = if (SmartModeAvailable) mode else AppMode.BASIC
         context.dataStore.edit { preferences ->
             preferences[APP_MODE_KEY] = stored.name
@@ -867,8 +867,10 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
         }
     }
 
-    suspend fun saveAiAnalysisResult(score: Int, scoreLabel: String, scoreExplanation: String, alertsJson: String) {
+    suspend fun saveAiAnalysisResult(score: Int, scoreLabel: String, scoreExplanation: String, alertsJson: String, rangeLabel: String, generatedAt: Long) {
         context.dataStore.edit { preferences ->
+            preferences[AI_REPORT_RANGE_KEY] = rangeLabel
+            preferences[AI_REPORT_TIME_KEY] = generatedAt
             preferences[AI_SCORE_KEY] = score
             preferences[AI_SCORE_LABEL_KEY] = scoreLabel
             preferences[AI_SCORE_EXPLANATION_KEY] = scoreExplanation
@@ -887,6 +889,8 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
 
     suspend fun clearAiAnalysisResult() {
         context.dataStore.edit { preferences ->
+            preferences.remove(AI_REPORT_RANGE_KEY)
+            preferences.remove(AI_REPORT_TIME_KEY)
             preferences.remove(AI_SCORE_KEY)
             preferences.remove(AI_SCORE_LABEL_KEY)
             preferences.remove(AI_SCORE_EXPLANATION_KEY)

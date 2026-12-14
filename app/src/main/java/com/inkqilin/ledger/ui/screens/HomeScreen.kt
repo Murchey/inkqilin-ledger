@@ -58,6 +58,7 @@ fun HomeScreen(
     viewModel: TransactionViewModel,
     showStartupSkeleton: Boolean = false,
     onNavigateToAddTransaction: () -> Unit = {},
+    onNavigateToAnalysis: () -> Unit = {},
     onNavigateToStatistics: () -> Unit = {},
     onNavigateToEditTransaction: (Transaction) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onNavigateToSearch: () -> Unit = {},
@@ -73,9 +74,6 @@ fun HomeScreen(
     val allAssets by viewModel.allAssets.collectAsState()
     val ocrEnabled by viewModel.ocrEnabled.collectAsState()
     val appMode by viewModel.appMode.collectAsState()
-    val aiAnalysisResult by viewModel.aiAnalysisResult.collectAsState()
-    val aiAnalysisLoading by viewModel.aiAnalysisLoading.collectAsState()
-    val aiAnalysisFailed by viewModel.aiAnalysisFailed.collectAsState()
     val expenseColorHex by viewModel.expenseColor.collectAsState()
     val expenseColor = Color(expenseColorHex.toColorInt())
     val incomeColorHex by viewModel.incomeColor.collectAsState()
@@ -128,9 +126,6 @@ fun HomeScreen(
     LaunchedEffect(Unit) {
         withFrameNanos { }
         enableCardAnimations = true
-        // 每日分析会触发额外状态更新，等首屏内容稳定后再启动。
-        kotlinx.coroutines.delay(1000)
-        viewModel.checkAndRunDailyAnalysis()
         if (!hasPlayedListEntry) {
             kotlinx.coroutines.delay(STAGGER_MAX_DELAY_MS + STAGGER_DURATION_MS + 80L)
             hasPlayedListEntry = true
@@ -474,31 +469,7 @@ fun HomeScreen(
             }
 
             if (appMode == AppMode.SMART && !isDataLoading) {
-                item(key = "ai_alert") {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    if (aiAnalysisResult != null) {
-                        AnomalyAlertCard(
-                            aiAlerts = aiAnalysisResult!!.alerts,
-                            isFailed = false,
-                            isLoading = aiAnalysisLoading,
-                            onRefresh = { viewModel.runAiAnalysis() }
-                        )
-                    } else if (aiAnalysisFailed) {
-                        AnomalyAlertCard(
-                            aiAlerts = emptyList(),
-                            isFailed = true,
-                            isLoading = aiAnalysisLoading,
-                            onRefresh = { viewModel.runAiAnalysis() }
-                        )
-                    } else {
-                        AnomalyAlertCard(
-                            transactions = homeData.periodSummary.transactions,
-                            allTransactions = allTransactions,
-                            isLoading = aiAnalysisLoading,
-                            onRefresh = { viewModel.runAiAnalysis() }
-                        )
-                    }
-                }
+                item(key = "smart_analysis_entry") { SmartAnalysisEntry(onNavigateToAnalysis) }
             }
 
             if (isDataLoading) {

@@ -53,9 +53,7 @@ internal fun SettingsFeatureSection(
     onNavigateToKeywordCategoryManagement: () -> Unit,
     onNavigateToContactManagement: () -> Unit,
     onNavigateToCurrencyManagement: () -> Unit,
-    onNavigateToOCRConfig: () -> Unit,
     onSendTestNotification: () -> Unit,
-    ocrApiKey: String,
     harmonyCompatMode: Boolean,
 ) {
     val context = LocalContext.current
@@ -405,16 +403,7 @@ internal fun SettingsFeatureSection(
                     modifier = Modifier.heightIn(min = 56.dp),
                     colors = settingsListItemColors()
                 )
-                if (ocrEnabled) {
-                    Spacer(modifier = Modifier.height(0.5.dp))
-                    ListItem(
-                        headlineContent = { Text("OCR 识别 API 配置", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
-                        supportingContent = { Text(if (ocrApiKey.isEmpty()) "点击配置 API Key" else "已配置 API Key", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier.heightIn(min = 56.dp).settingsRowClickable { onNavigateToOCRConfig() },
-                        colors = settingsListItemColors()
-                    )
-                }
+
             }
         }
     }

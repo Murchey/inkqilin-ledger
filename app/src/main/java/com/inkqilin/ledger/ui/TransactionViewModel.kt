@@ -666,22 +666,17 @@ class TransactionViewModel(
         aiAnalysis.loadCachedAiResult()
     }
 
-    fun checkAndRunDailyAnalysis() {
-        aiAnalysis.checkAndRunDailyAnalysis(
-            isSmartMode = { appMode.value == AppMode.SMART },
-            apiKey = { aiApiKey.value },
-            runAnalysis = { runAiAnalysis() },
-        )
-    }
+    internal fun cancelAiAnalysis() { aiAnalysis.cancelAnalysis() }
 
-    fun runAiAnalysis() {
+    internal fun runAiAnalysis(range: AiDataRange) {
         aiAnalysis.runAiAnalysis(
             isSmartMode = { appMode.value == AppMode.SMART },
             apiKey = { aiApiKey.value },
             baseUrl = { aiBaseUrl.value },
             model = { aiModel.value },
             mode = { aiApiMode.value },
-            dataRange = { aiDataRange.value },
+            dataRange = { range },
+            monthStartDay = monthStartDay.value,
         )
     }
 

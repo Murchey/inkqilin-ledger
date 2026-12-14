@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import kotlinx.coroutines.CancellationException
 
 /** AI 分析状态与执行（与账单域解耦）。 */
 class AiAnalysisController(
@@ -26,6 +26,8 @@ class AiAnalysisController(
 
     private val _aiAnalysisLoading = MutableStateFlow(false)
     val aiAnalysisLoading: StateFlow<Boolean> = _aiAnalysisLoading.asStateFlow()
+
+    private var analysisJob: kotlinx.coroutines.Job? = null
 
     private val _aiAnalysisFailed = MutableStateFlow(false)
     val aiAnalysisFailed: StateFlow<Boolean> = _aiAnalysisFailed.asStateFlow()
@@ -44,31 +46,11 @@ class AiAnalysisController(
                     scoreLabel = label,
                     scoreExplanation = explanation,
                     alerts = AIAnalysisService.deserializeAlerts(alertsJson),
+                    rangeLabel = themeManager.aiReportRange.first(),
+                    generatedAt = themeManager.aiReportTime.first(),
                 )
             }
             _aiAnalysisFailed.value = failed
-        }
-    }
-
-    fun checkAndRunDailyAnalysis(
-        isSmartMode: () -> Boolean,
-        apiKey: () -> String,
-        runAnalysis: () -> Unit,
-    ) {
-        scope.launch {
-            if (!isSmartMode()) return@launch
-            if (apiKey().isBlank()) return@launch
-
-            val lastDate = themeManager.aiLastAnalysisDate.first()
-            val today = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            if (lastDate >= today) return@launch
-
-            runAnalysis()
         }
     }
 
@@ -79,12 +61,20 @@ class AiAnalysisController(
         model: () -> String,
         dataRange: () -> AiDataRange,
         mode: () -> AiApiMode,
+        monthStartDay: Int,
     ) {
         if (_aiAnalysisLoading.value) return
         if (!isSmartMode()) return
-        scope.launch {
-            if (apiKey().isBlank()) {
+        val selectedRange = dataRange()
+        val selectedKey = apiKey()
+        val selectedUrl = baseUrl()
+        val selectedModel = model()
+        val selectedMode = mode()
+        _aiAnalysisLoading.value = true
+        analysisJob = scope.launch {
+            if (selectedKey.isBlank()) {
                 _aiAnalysisFailed.value = true
+                _aiAnalysisLoading.value = false
                 return@launch
             }
 
@@ -95,21 +85,27 @@ class AiAnalysisController(
                 val transactions = loadTransactions()
                 val result = AIAnalysisService.analyze(
                     transactions,
-                    dataRange(),
-                    apiKey(),
-                    baseUrl(),
-                    model(),
-                    mode(),
+                    selectedRange,
+                    selectedKey,
+                    selectedUrl,
+                    selectedModel,
+                    selectedMode,
+                    monthStartDay,
                 )
+                val completed = result.copy(rangeLabel = selectedRange.label, generatedAt = System.currentTimeMillis())
                 val alertsJson = AIAnalysisService.serializeAlerts(result.alerts)
                 themeManager.saveAiAnalysisResult(
                     result.score,
                     result.scoreLabel,
                     result.scoreExplanation,
                     alertsJson,
+                    selectedRange.label,
+                    completed.generatedAt!!,
                 )
-                _aiAnalysisResult.value = result
+                _aiAnalysisResult.value = completed
                 _aiAnalysisFailed.value = false
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 themeManager.markAiAnalysisFailed()
                 _aiAnalysisFailed.value = true
@@ -118,4 +114,5 @@ class AiAnalysisController(
             }
         }
     }
+    fun cancelAnalysis() { analysisJob?.cancel() }
 }

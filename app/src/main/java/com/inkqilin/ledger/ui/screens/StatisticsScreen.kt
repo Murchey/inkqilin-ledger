@@ -83,10 +83,6 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
     val allAssets by viewModel.allAssets.collectAsState()
     val defaultAsset = allAssets.firstOrNull { it.isDefault }
     val appMode by viewModel.appMode.collectAsState()
-    val monthlyBudget by viewModel.monthlyBudget.collectAsState()
-    val aiAnalysisResult by viewModel.aiAnalysisResult.collectAsState()
-    val aiAnalysisFailed by viewModel.aiAnalysisFailed.collectAsState()
-    val aiAnalysisLoading by viewModel.aiAnalysisLoading.collectAsState()
     val bodyShowPieChart = remember { mutableStateOf(false) }
     val allUserAssets by viewModel.allUserAssets.collectAsState()
     val userAssetTotalValue by viewModel.userAssetTotalValue.collectAsState()
@@ -320,21 +316,6 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
         if (effectiveCurrencyCode != null) subFiltered.filter { it.currency == effectiveCurrencyCode }
         else subFiltered
     }
-    // 月预算只适用于当前整月和默认币种，周、年及自定义范围不参与预算评分。
-    val defaultBudgetCurrency = defaultAsset?.code?.trim()?.takeIf { it.isNotBlank() } ?: "CNY"
-    val scoreBudget = if (selectedPeriod == TimePeriod.MONTH && selectedSubFilter == null &&
-        selectedWeekOffset == null && effectiveCurrencyCode != null &&
-        effectiveCurrencyCode.trim().equals(defaultBudgetCurrency, ignoreCase = true)
-    ) monthlyBudget else 0.0
-    val budgetMonth = CurrentBudgetMonth(monthStartDay = monthStartDay)
-    val scoreBudgetExpense = remember(transactions, budgetMonth, defaultBudgetCurrency, scoreBudget > 0.0, monthStartDay) {
-        if (scoreBudget > 0.0) {
-            BuildBudgetMonthExpense(transactions, budgetMonth.year, budgetMonth.monthIndex, defaultBudgetCurrency, monthStartDay)
-        } else {
-            0.0
-        }
-    }
-
     val filteredTransactions = remember(filteredByCurrency, selectedType) {
         filteredByCurrency.filter { it.type == selectedType }
     }
@@ -837,6 +818,9 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             }
         }
 
+        if (appMode == AppMode.SMART) {
+            item(key = "smart_analysis_entry") { SmartAnalysisEntry { navController.navigateSingle("smart_analysis") } }
+        }
         StatisticsBodyItems(
             totalAmount = totalAmount,
             selectedType = selectedType,
@@ -855,18 +839,9 @@ fun StatisticsScreen(viewModel: TransactionViewModel, navController: NavControll
             endDate = endDate,
             categories = categories,
             categoryToEdit = categoryToEdit,
-            aiAnalysisResult = aiAnalysisResult,
-            aiAnalysisFailed = aiAnalysisFailed,
-            aiAnalysisLoading = aiAnalysisLoading,
-            onRefreshAi = { },
             filteredTransactions = filteredTransactions,
             navController = navController,
-            viewModel = viewModel,
             showPieChart = bodyShowPieChart,
-            appMode = appMode,
-            subFiltered = filteredByCurrency,
-            monthlyBudget = scoreBudget,
-            budgetExpense = scoreBudgetExpense,
         )
 
         if (allUserAssets.isNotEmpty()) {

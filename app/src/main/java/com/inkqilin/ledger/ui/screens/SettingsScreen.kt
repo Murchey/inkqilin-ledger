@@ -57,8 +57,7 @@ fun SettingsScreen(
     onNavigateToContactManagement: () -> Unit = {},
     onNavigateToCurrencyManagement: () -> Unit = {},
 
-    onNavigateToOCRConfig: () -> Unit = {},
-    onNavigateToAIConfig: () -> Unit = {},
+    onNavigateToApiConfig: () -> Unit = {},
     onNavigateToBillImport: () -> Unit = {},
     onNavigateToCloudBackup: () -> Unit = {}
 ) {
@@ -98,7 +97,6 @@ fun SettingsScreen(
     var exportFormat by remember { mutableStateOf(ExportFormat.EXCEL) }
     val harmonyCompatMode by viewModel.harmonyCompatMode.collectAsState()
 
-    val ocrApiKey by viewModel.ocrApiKey.collectAsState()
     val appMode by viewModel.appMode.collectAsState()
 
 
@@ -284,7 +282,7 @@ fun SettingsScreen(
             Column {
                 ListItem(
                     headlineContent = { Text("基础版", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (appMode == AppMode.BASIC) FontWeight.Bold else FontWeight.Normal) },
-                    supportingContent = { Text("注重隐私保护，软件不会对本地数据进行任何计算采集", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    supportingContent = { Text("不显示智能分析入口；账单照常保存在本机", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = {
                         RadioButton(
                             selected = appMode == AppMode.BASIC,
@@ -295,43 +293,12 @@ fun SettingsScreen(
                     colors = settingsListItemColors()
                 )
                 Spacer(modifier = Modifier.height(0.5.dp))
-                // 智能版（AI 分析）当前停用：保留说明，但整行不可点、不可选，避免进入半成品功能。
                 ListItem(
-                    headlineContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "智能版",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                                fontWeight = FontWeight.Normal
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = "已停用",
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    supportingContent = {
-                        Text(
-                            "AI 暂不可用，当前为基础版",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    leadingContent = {
-                        RadioButton(selected = false, onClick = null, enabled = false)
-                    },
-                    modifier = Modifier.heightIn(min = 56.dp),
-                    colors = settingsListItemColors()
+                    headlineContent = { Text("智能版") },
+                    supportingContent = { Text("提供按需收支分析，确认后才发送汇总数据") },
+                    leadingContent = { RadioButton(selected = appMode == AppMode.SMART, onClick = null) },
+                    modifier = Modifier.settingsRowClickable { viewModel.setAppMode(AppMode.SMART) },
+                    colors = settingsListItemColors(),
                 )
             }
         }
@@ -367,12 +334,12 @@ fun SettingsScreen(
 
         item(key = "settings_ai_api") {
             ListItem(
-                headlineContent = { Text("AI API 协议配置", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = { Text("OpenAI Chat、Responses 或 Anthropic") },
+                headlineContent = { Text("AI 服务配置", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text("收支分析与 OCR · 独立模型和协议") },
                 trailingContent = { Icon(Icons.Default.KeyboardArrowRight, contentDescription = null) },
                 colors = settingsListItemColors(),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                    .settingsRowClickable(onNavigateToAIConfig),
+                    .settingsRowClickable(onNavigateToApiConfig),
             )
         }
 
@@ -413,9 +380,7 @@ fun SettingsScreen(
             onNavigateToContactManagement = onNavigateToContactManagement,
             onNavigateToCurrencyManagement = onNavigateToCurrencyManagement,
 
-            onNavigateToOCRConfig = onNavigateToOCRConfig,
             onSendTestNotification = ::sendTestNotification,
-            ocrApiKey = ocrApiKey,
             harmonyCompatMode = harmonyCompatMode,
         )
         }

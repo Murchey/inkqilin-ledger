@@ -35,6 +35,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.graphics.toColorInt
@@ -83,18 +87,9 @@ fun LazyListScope.StatisticsBodyItems(
     endDate: Long,
     categories: List<com.inkqilin.ledger.data.Category>,
     categoryToEdit: androidx.compose.runtime.MutableState<com.inkqilin.ledger.data.Category?>,
-    aiAnalysisResult: com.inkqilin.ledger.service.AiAnalysisResult?,
-    aiAnalysisFailed: Boolean,
-    aiAnalysisLoading: Boolean,
-    onRefreshAi: () -> Unit,
     filteredTransactions: List<com.inkqilin.ledger.data.Transaction>,
     navController: NavController,
-    viewModel: TransactionViewModel,
     showPieChart: androidx.compose.runtime.MutableState<Boolean>,
-    appMode: com.inkqilin.ledger.util.AppMode,
-    subFiltered: List<com.inkqilin.ledger.data.Transaction>,
-    monthlyBudget: Double,
-    budgetExpense: Double,
 ) {
         item(key = "total_card") {
             Spacer(modifier = Modifier.height(24.dp))
@@ -302,6 +297,15 @@ fun LazyListScope.StatisticsBodyItems(
                     if (!showPieChart.value) {
                         // Bar chart mode
                         if (hasAnyData) {
+                            val chartScrollBoundary = remember {
+                                object : NestedScrollConnection {
+                                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                                        Offset(available.x, 0f)
+
+                                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                                        Velocity(available.x, 0f)
+                                }
+                            }
                             Column {
                                 AnimatedBarChart(
                                     data = barChartData,
@@ -311,6 +315,7 @@ fun LazyListScope.StatisticsBodyItems(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(200.dp)
+                                        .nestedScroll(chartScrollBoundary)
                                         .horizontalScroll(rememberScrollState())
                                 )
                                 if (tooltipIndex != null && tooltipIndex!! < barChartData.size) {
@@ -363,31 +368,6 @@ fun LazyListScope.StatisticsBodyItems(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        if (appMode == AppMode.SMART) {
-            item(key = "score_card") {
-                Spacer(modifier = Modifier.height(16.dp))
-                if (aiAnalysisResult != null) {
-                    AiFinancialScoreCard(
-                        result = aiAnalysisResult!!,
-                        isFailed = false
-                    )
-                } else if (aiAnalysisFailed) {
-                    AiFinancialScoreCard(
-                        result = null,
-                        isFailed = true
-                    )
-                } else {
-                    FinancialScoreCard(
-                        income = subFiltered.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
-                        expense = subFiltered.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
-                        transactions = subFiltered,
-                        monthlyBudget = monthlyBudget,
-                        budgetExpense = budgetExpense
-                    )
                 }
             }
         }

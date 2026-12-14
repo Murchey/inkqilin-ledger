@@ -3,12 +3,12 @@ package com.inkqilin.ledger.util
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 智能版停用后，任何持久化值都必须收敛为基础版。 */
+/** 保留有效的模式选择，无效值回退为基础版。 */
 class AppModeNormalizationTest {
 
     @Test
-    fun storedSmartModeFallsBackToBasicWhenSmartIsRetired() {
-        assertEquals(AppMode.BASIC, NormalizeAppMode(AppMode.SMART.name))
+    fun storedSmartModeIsPreserved() {
+        assertEquals(AppMode.SMART, NormalizeAppMode(AppMode.SMART.name))
     }
 
     @Test
@@ -22,7 +22,7 @@ class AppModeNormalizationTest {
     }
 
     @Test
-    fun smartModeIsNotAvailableInThisRelease() {
-        assertEquals(false, SmartModeAvailable)
+    fun smartModeIsAvailableForOptInAnalysis() {
+        assertEquals(true, SmartModeAvailable)
     }
 }

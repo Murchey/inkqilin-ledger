@@ -158,6 +158,7 @@ internal fun MainNavGraph(
                                 viewModel.setPendingEditTransaction(transaction)
                                 navController.navigateSingle("edit_transaction/${transaction.id}")
                             },
+                            onNavigateToAnalysis = { navController.navigateSingle("smart_analysis") },
                             onNavigateToSearch = {
                                 navController.navigateSingle("search")
                             },
@@ -208,10 +209,7 @@ internal fun MainNavGraph(
                             onNavigateToCurrencyManagement = {
                                 navController.navigateSingle("currency_management")
                             },
-                            onNavigateToOCRConfig = {
-                                navController.navigateSingle("ocr_config")
-                            },
-                            onNavigateToAIConfig = { navController.navigateSingle("ai_config") },
+                            onNavigateToApiConfig = { navController.navigateSingle("ai_config") },
                             onNavigateToBillImport = {
                                 navController.navigateSingle("bill_import")
                             },
@@ -233,17 +231,10 @@ internal fun MainNavGraph(
                     }
                 )
             }
-            composable("ai_config") {
-                AIConfigScreen(
-                    viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-            composable("ocr_config") {
-                OCRConfigScreen(
-                    viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
-                )
+            composable("ai_config") { AIConfigScreen(viewModel) }
+            composable("ocr_config") { AIConfigScreen(viewModel, startWithOcr = true) }
+            composable("smart_analysis") {
+                SmartAnalysisScreen(viewModel, onConfigure = { navController.navigateSingle("ai_config") })
             }
             composable("cloud_backup") {
                 CloudBackupScreen(

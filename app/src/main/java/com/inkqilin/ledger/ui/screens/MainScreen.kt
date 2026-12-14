@@ -577,8 +577,8 @@ fun MainScreen(
         currentRoute == "contact_management" -> "联系人管理"
         currentRoute == "currency_management" -> "币种卡片管理"
         currentRoute == "keyword_category_management" -> "关键词管理"
-        currentRoute == "ai_config" -> "AI API 配置"
-        currentRoute == "ocr_config" -> "OCR API 配置"
+        currentRoute == "ai_config" || currentRoute == "ocr_config" -> "AI 服务配置"
+        currentRoute == "smart_analysis" -> "智能分析"
         currentRoute == "bill_import" -> "导入账单"
         currentRoute == "cloud_backup" -> "数据备份"
         currentRoute?.startsWith("backup_auto_schedule") == true -> "自动备份设置"
@@ -942,4 +942,3 @@ fun MainScreen(
         }
     }
 }
-

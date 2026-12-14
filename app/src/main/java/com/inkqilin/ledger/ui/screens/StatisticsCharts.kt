@@ -103,7 +103,7 @@ internal fun AnimatedBarChart(
         data.map { (_, value) ->
             when {
                 value >= 10000 -> "${String.format("%.1f", value / 10000)}w"
-                value >= 1000 -> String.format("%.0f", value)
+                value >= 1000 -> String.format("%,.0f", value)
                 else -> com.inkqilin.ledger.util.FormatMoney(value)
             }
         }
