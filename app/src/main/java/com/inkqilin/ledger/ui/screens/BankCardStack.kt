@@ -51,7 +51,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     val moving = dragging || settleJob?.isActive == true
     val layers = bankStackBackgroundLayers(cards.size)
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val layerStep = 44.dp * fontScale
+    val layerStep = 34.dp * fontScale
     val faceHeight = 220.dp + 112.dp * (fontScale - 1f)
     val shape = RoundedCornerShape(28.dp)
     val density = androidx.compose.ui.platform.LocalDensity.current
