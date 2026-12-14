@@ -59,6 +59,28 @@ class BankCardStackGestureTest {
         rule.runOnIdle { org.junit.Assert.assertEquals(1, manageClicks) }
     }
 
+    @Test fun heldCardTracksEveryDragAndReversesBeforeRelease() {
+        showStack(3)
+        val stack = rule.onNode(hasStateDescription("第 1 张，共 3 张"))
+        val card = rule.onNodeWithTag("bank-stack-card-0", useUnmergedTree = true)
+        val before = card.fetchSemanticsNode().boundsInRoot
+        stack.performTouchInput { down(Offset(center.x, height * 0.85f)); moveBy(Offset(0f, -height * 0.15f), 100) }
+        rule.waitForIdle()
+        val first = card.fetchSemanticsNode().boundsInRoot
+        stack.performTouchInput { moveBy(Offset(0f, -40f), 100) }
+        rule.waitForIdle()
+        val second = card.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(first.center.y < before.center.y)
+        org.junit.Assert.assertEquals(-40f, second.center.y - first.center.y, 2f)
+        stack.performTouchInput { moveBy(Offset(0f, 30f), 100) }
+        rule.waitForIdle()
+        val reversed = card.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(30f, reversed.center.y - second.center.y, 2f)
+        stack.performTouchInput { up() }
+        rule.waitForIdle()
+        rule.onNodeWithText("上下滑动 · 1 / 3").assertExists()
+    }
+
     @Test fun topCardFollowsArcBeforeItJoinsTheBottom() {
         showStack(3)
         val stack = rule.onNode(hasStateDescription("第 1 张，共 3 张"))

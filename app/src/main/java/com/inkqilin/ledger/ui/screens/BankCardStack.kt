@@ -1,5 +1,6 @@
 package com.inkqilin.ledger.ui.screens
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
@@ -29,12 +30,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
 import com.inkqilin.ledger.data.BankAccountBalance
 import com.inkqilin.ledger.ui.component.*
 import com.inkqilin.ledger.ui.theme.*
 import com.inkqilin.ledger.util.FormatMoney
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: List<String>, onManage: () -> Unit, currencyCard: @Composable (String) -> Unit) {
@@ -46,6 +49,8 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     var progress by remember(current, cards) { mutableFloatStateOf(0f) }
     var direction by remember(current, cards) { mutableIntStateOf(1) }
     var dragging by remember(current, cards) { mutableStateOf(false) }
+    var dragOffsetPx by remember(current, cards) { mutableFloatStateOf(0f) }
+    var offsetBlend by remember(current, cards) { mutableFloatStateOf(0f) }
     var settleJob by remember(current, cards) { mutableStateOf<Job?>(null) }
     DisposableEffect(current, cards) { onDispose { settleJob?.cancel() } }
     val moving = dragging || settleJob?.isActive == true
@@ -59,12 +64,27 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     val stepPx = with(density) { layerStep.toPx() }
     val baseIndex = if (moving && direction < 0) (index - 1 + cards.size) % cards.size else index
     val phase = if (moving && direction < 0) 1f - progress else progress
-    fun settle(turn: Boolean) {
+    fun settle(turn: Boolean, speed: Float = 0f) {
+        val start = progress
+        val target = if (turn) 1f else 0f
+        val distance = abs(target - start)
+        val duration = if (turn) (260 + 220 * distance - 70 * speed.coerceIn(0f, 2f))
+            .roundToInt().coerceIn(180, 480) else 200
+        val heldDepth = if (direction > 0) 0 else 1
+        val startPose = bankStackCardPose(heldDepth, cards.size, if (direction > 0) start else 1f - start)
+        val correction = dragOffsetPx - (startPose.arcY * heightPx - startPose.depth * stepPx)
+        // Freeze the release correction; let it decay while the card rejoins the arc.
+        dragOffsetPx = correction * offsetBlend
+        dragging = false
         settleJob = scope.launch {
-            animate(progress, if (turn) 1f else 0f, animationSpec = tween(if (turn) 580 else 220)) { value, _ -> progress = value }
+            animate(0f, 1f, animationSpec = tween(duration, easing = LinearOutSlowInEasing)) { value, _ ->
+                progress = start + (target - start) * value
+                offsetBlend = 1f - value
+            }
             if (turn) selectedId = cards[(index + direction + cards.size) % cards.size]
             progress = 0f
-            dragging = false
+            dragOffsetPx = 0f
+            offsetBlend = 0f
             settleJob = null
         }
     }
@@ -78,24 +98,36 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                 .semantics {
                     stateDescription = "第 " + (index + 1) + " 张，共 " + cards.size + " 张"
                     customActions = listOf(
-                        CustomAccessibilityAction("上一张卡片") { if (!moving && cards.size > 1) { direction = -1; dragging = true; settle(true) }; true },
-                        CustomAccessibilityAction("下一张卡片") { if (!moving && cards.size > 1) { direction = 1; dragging = true; settle(true) }; true },
+                        CustomAccessibilityAction("上一张卡片") { if (!moving && cards.size > 1) { direction = -1; settle(true) }; true },
+                        CustomAccessibilityAction("下一张卡片") { if (!moving && cards.size > 1) { direction = 1; settle(true) }; true },
                     )
                 }
-                .pointerInput(cards, current) {
+                .pointerInput(cards, current, heightPx, stepPx) {
+                    if (cards.size < 2) return@pointerInput
                     var distance = 0f
+                    val velocity = VelocityTracker()
                     detectVerticalDragGestures(
-                        onDragStart = { distance = 0f },
+                        onDragStart = { distance = 0f; velocity.resetTracking() },
                         onVerticalDrag = { change, amount ->
                             change.consume()
-                            if (settleJob?.isActive != true && cards.size > 1) {
+                            if (settleJob?.isActive != true) {
+                                velocity.addPosition(change.uptimeMillis, change.position)
                                 distance += amount
                                 direction = if (distance < 0f) 1 else -1
+                                dragOffsetPx = distance
+                                offsetBlend = 1f
                                 dragging = true
-                                progress = (abs(distance) / (size.height * 0.9f)).coerceIn(0f, 0.45f)
+                                // Phase controls the other cards, not the one held by the finger.
+                                progress = 0.48f * abs(distance) / (abs(distance) + size.height * 0.6f)
                             }
                         },
-                        onDragEnd = { if (dragging && settleJob?.isActive != true) settle(abs(distance) >= size.height * 0.23f) },
+                        onDragEnd = {
+                            if (dragging && settleJob?.isActive != true) {
+                                val speed = -direction * velocity.calculateVelocity().y / size.height
+                                val fraction = abs(distance) / size.height
+                                settle(fraction >= 0.23f || (fraction >= 0.10f && speed >= 1.5f), speed)
+                            }
+                        },
                         onDragCancel = { if (dragging && settleJob?.isActive != true) settle(false) },
                     )
                 }
@@ -116,7 +148,13 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                         Modifier.matchParentSize().zIndex(pose.z)
                             .graphicsLayer {
                                 translationX = pose.arcX * size.width
-                                translationY = pose.arcY * heightPx - pose.depth * stepPx
+                                val pathY = pose.arcY * heightPx - pose.depth * stepPx
+                                val held = depth == if (direction > 0) 0 else 1
+                                translationY = when {
+                                    !held || !moving -> pathY
+                                    dragging -> dragOffsetPx
+                                    else -> pathY + dragOffsetPx * offsetBlend
+                                }
                                 scaleX = 1f - pose.depth.coerceAtMost(3f) * 0.025f
                                 scaleY = scaleX
                                 rotationZ = pose.rotation
