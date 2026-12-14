@@ -108,6 +108,7 @@ internal fun SettingsFeatureSection(
                         onAutoRecordEnabledChange = viewModel::setAutoRecordEnabled,
                         onHarmonyCompatModeChange = viewModel::setHarmonyCompatMode,
                     )
+                    NotificationAccountSettings(viewModel)
                 }
             }
         }

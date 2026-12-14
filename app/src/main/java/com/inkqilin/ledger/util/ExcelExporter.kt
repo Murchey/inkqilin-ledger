@@ -40,11 +40,12 @@ object ExcelExporter {
         assets: List<UserAsset>,
         flows: List<AssetFlow>,
         categories: List<Category> = emptyList(),
+        bankAccounts: List<com.inkqilin.ledger.data.BankAccountBalance> = emptyList(),
         onProgress: ((Progress) -> Unit)? = null
     ): Boolean {
         return try {
-            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                writeWorkbook(outputStream, transactions, assets, flows, categories, onProgress)
+            checkNotNull(context.contentResolver.openOutputStream(uri)) { "无法打开导出文件" }.use { outputStream ->
+                writeWorkbook(outputStream, transactions, assets, flows, categories, bankAccounts, onProgress)
             }
             true
         } catch (e: Exception) {
@@ -53,12 +54,13 @@ object ExcelExporter {
         }
     }
 
-    private fun writeWorkbook(
+    internal fun writeWorkbook(
         outputStream: OutputStream,
         transactions: List<Transaction>,
         assets: List<UserAsset>,
         flows: List<AssetFlow>,
         categories: List<Category>,
+        bankAccounts: List<com.inkqilin.ledger.data.BankAccountBalance> = emptyList(),
         onProgress: ((Progress) -> Unit)? = null
     ) {
         val workbook = XSSFWorkbook()
@@ -87,7 +89,8 @@ object ExcelExporter {
             alignment = HorizontalAlignment.CENTER
         }
 
-        val headers1 = arrayOf("日期", "类型", "分类", "金额", "币种", "备注", "UUID")
+        val accountData = bankTransferPayloads(bankAccounts, transactions)
+        val headers1 = arrayOf("日期", "类型", "分类", "金额", "币种", "备注", "UUID", "支付账户", "时间戳")
         val headerRow1 = sheet1.createRow(0)
         headers1.forEachIndexed { i, h ->
             val cell = headerRow1.createCell(i)
@@ -115,6 +118,8 @@ object ExcelExporter {
             row.createCell(4).setCellValue(tx.currency)
             row.createCell(5).setCellValue(tx.note)
             row.createCell(6).setCellValue(tx.uuid ?: "")
+            row.createCell(7).setCellValue(accountData[tx.bankAccountId].orEmpty())
+            row.createCell(8).setCellValue(tx.date.toString())
 
             val done = index + 1
             if (done == txCount || done % 200 == 0) {
@@ -131,12 +136,18 @@ object ExcelExporter {
         sheet1.setColumnWidth(5, 30 * 256)
         sheet1.setColumnWidth(6, 36 * 256)
 
+        if (accountData.isNotEmpty()) {
+            val bankSheet = workbook.createSheet("银行卡资料")
+            bankSheet.createRow(0).createCell(0).setCellValue("银行卡资料")
+            accountData.values.forEachIndexed { i, raw -> bankSheet.createRow(i + 1).createCell(0).setCellValue(raw) }
+        }
+
         // ===== Sheet2: 资产与流转 =====
         val sheet2 = workbook.createSheet("资产与流转")
 
         // -- 资产总览表头 --
         val assetsHeaderRow = sheet2.createRow(0)
-        val assetHeaders = arrayOf("资产名称", "类型", "当前估值", "创建日期", "最后更新", "备注")
+        val assetHeaders = arrayOf("资产名称", "类型", "当前估值", "创建日期", "最后更新", "备注", "币种", "创建时间戳", "更新时间戳")
         assetHeaders.forEachIndexed { i, h ->
             val cell = assetsHeaderRow.createCell(i)
             cell.setCellValue(h)
@@ -164,6 +175,9 @@ object ExcelExporter {
                 cellStyle = centerStyle
             }
             row.createCell(5).setCellValue(asset.note)
+            row.createCell(6).setCellValue(asset.currency)
+            row.createCell(7).setCellValue(asset.createdAt.toString())
+            row.createCell(8).setCellValue(asset.lastUpdated.toString())
             if (index + 1 == assetCount || (index + 1) % 50 == 0) {
                 report(txCount + index + 1, "写入资产 ${index + 1} / $assetCount")
             }
@@ -178,7 +192,7 @@ object ExcelExporter {
         // -- 流转记录表头 --
         val flowHeaderRowNum = dividerRowNum + 1
         val flowHeaderRow = sheet2.createRow(flowHeaderRowNum)
-        val flowHeaders = arrayOf("资产名称", "变动类型", "变动金额", "变动后价值", "日期", "备注", "UUID")
+        val flowHeaders = arrayOf("资产名称", "变动类型", "变动金额", "变动后价值", "日期", "备注", "UUID", "时间戳", "币种")
         flowHeaders.forEachIndexed { i, h ->
             val cell = flowHeaderRow.createCell(i)
             cell.setCellValue(h)
@@ -207,6 +221,8 @@ object ExcelExporter {
             }
             row.createCell(5).setCellValue(flow.note)
             row.createCell(6).setCellValue(flow.uuid ?: "")
+            row.createCell(7).setCellValue(flow.date.toString())
+            row.createCell(8).setCellValue(flow.currency)
             val doneTx = txCount
             val doneAsset = assetCount
             val doneFlow = index + 1
@@ -275,7 +291,7 @@ object ExcelExporter {
      */
     fun exportTemplateToUri(context: Context, uri: Uri): Boolean {
         return try {
-            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+            checkNotNull(context.contentResolver.openOutputStream(uri)) { "无法打开导出文件" }.use { outputStream ->
                 val workbook = XSSFWorkbook()
                 val sheet = workbook.createSheet("账单导入模板")
                 val headerStyle = workbook.createCellStyle().apply {

@@ -134,7 +134,12 @@ class NotificationCaptureService : NotificationListenerService() {
                     type = if (parsed.isIncome) TransactionType.INCOME else TransactionType.EXPENSE,
                     currency = "CNY",
                     uuid = uuid,
-                ))
+                ), source = when (sbn.packageName) {
+                    "com.tencent.mm" -> "wechat"
+                    "com.eg.android.AlipayGphone" -> "alipay"
+                    "com.unionpay" -> "unionpay"
+                    else -> "other"
+                })
                 saved = true
                 if (inserted) {
                     event(sbn.packageName, "saved", "账单已保存")

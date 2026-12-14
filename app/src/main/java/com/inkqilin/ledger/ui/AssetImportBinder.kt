@@ -120,7 +120,7 @@ class AssetImportBinder(private val port: AssetImportPort) {
             onPhase?.invoke(0.72f, "导入资产…")
             assets.forEachIndexed { index, seed ->
                 val type = ResolveUserAssetType(seed.assetType)
-                val existing = byName[seed.assetName]?.firstOrNull { it.type == type }
+                val existing = byName[seed.assetName]?.firstOrNull { it.type == type && it.currency == seed.currency }
                 if (existing != null) {
                     counts = counts.copy(assetReused = counts.assetReused + 1)
                 } else {
@@ -129,6 +129,7 @@ class AssetImportBinder(private val port: AssetImportPort) {
                         type = type,
                         currentValue = seed.currentValue,
                         note = seed.note,
+                        currency = seed.currency,
                         createdAt = seed.createdAt,
                         lastUpdated = seed.lastUpdated,
                     )
@@ -152,7 +153,7 @@ class AssetImportBinder(private val port: AssetImportPort) {
         if (flows.isNotEmpty()) {
             onPhase?.invoke(0.85f, "导入流转…")
             flows.forEachIndexed { index, seed ->
-                val candidates = byName[seed.assetName].orEmpty()
+                val candidates = byName[seed.assetName].orEmpty().filter { seed.currency == null || it.currency == seed.currency }
                 when {
                     candidates.isEmpty() -> {
                         counts = counts.copy(flowMissingAsset = counts.flowMissingAsset + 1)
@@ -173,6 +174,7 @@ class AssetImportBinder(private val port: AssetImportPort) {
                                 note = seed.note,
                                 date = seed.date,
                                 uuid = seed.uuid,
+                                currency = target.currency,
                             )
                         )
                         counts = if (inserted) {

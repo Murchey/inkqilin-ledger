@@ -18,7 +18,9 @@ object BillImporter {
         val category: String,
         val note: String,
         val type: TransactionType,
-        val uuid: String? = null
+        val uuid: String? = null,
+        val currency: String = "CNY",
+        val bankAccount: com.inkqilin.ledger.data.BankAccount? = null,
     )
 
     data class ParsedAssetData(
@@ -27,7 +29,8 @@ object BillImporter {
         val currentValue: Double,
         val createdAt: Long,
         val lastUpdated: Long,
-        val note: String
+        val note: String,
+        val currency: String = "CNY",
     )
 
     data class ParsedFlowData(
@@ -37,13 +40,16 @@ object BillImporter {
         val newValue: Double,
         val date: Long,
         val note: String,
-        val uuid: String? = null
+        val uuid: String? = null,
+        val currency: String? = null,
     )
 
     data class FullImportData(
         val bills: List<ParsedBill>,
         val assets: List<ParsedAssetData>,
-        val flows: List<ParsedFlowData>
+        val flows: List<ParsedFlowData>,
+        val bankAccounts: List<com.inkqilin.ledger.data.BankAccount> = emptyList(),
+        val categories: List<com.inkqilin.ledger.data.Category> = emptyList(),
     )
 
     /** 支付宝 CSV 交易分类 → 本 App 分类映射 */
@@ -177,95 +183,115 @@ object BillImporter {
         }
     }
 
-    /** 解析本APP完整导出（含账单 + 资产 + 流转） */
-    fun parseAppFull(context: Context, uri: Uri): FullImportData {
+    /** 兼容本应用旧版工作簿，以及新版 CSV / Excel。 */
+    fun parseAppFull(context: Context, uri: Uri): FullImportData =
+        context.contentResolver.openInputStream(uri)?.buffered()?.use(::parseAppStream)
+            ?: error("无法读取导入文件")
+
+    internal fun parseAppStream(stream: java.io.BufferedInputStream): FullImportData {
+        stream.mark(8)
+        val first = stream.read()
+        val second = stream.read()
+        stream.reset()
+        if ((first == 0x50 && second == 0x4b) || (first == 0xd0 && second == 0xcf)) {
+            return WorkbookFactory.create(stream).use { book ->
+                val rows = sequence {
+                    listOf(book.getSheetAt(0), book.getSheet("资产与流转"), book.getSheet("银行卡资料"), book.getSheet("自定义分类"))
+                        .filterNotNull().distinct().forEach { sheet ->
+                            for (row in sheet) yield((0 until row.lastCellNum.toInt()).map { index ->
+                                val cell = row.getCell(index)
+                                when {
+                                    cell == null -> ""
+                                    cell.cellType == org.apache.poi.ss.usermodel.CellType.NUMERIC && DateUtil.isCellDateFormatted(cell) ->
+                                        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(cell.dateCellValue)
+                                    else -> cell.toString()
+                                }
+                            })
+                        }
+                }
+                parseAppRows(rows)
+            }
+        }
+        return parseAppRows(appCsvRows(stream.reader(Charsets.UTF_8).buffered()))
+    }
+
+    private fun parseAppRows(rows: Sequence<List<String>>): FullImportData {
         val bills = mutableListOf<ParsedBill>()
         val assets = mutableListOf<ParsedAssetData>()
         val flows = mutableListOf<ParsedFlowData>()
-
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            val workbook = try {
-                WorkbookFactory.create(stream)
-            } catch (_: Exception) {
-                return FullImportData(bills, assets, flows)
-            }
-
-            // Sheet1: 账单
-            workbook.getSheetAt(0)?.let { sheet ->
-                for (rowIndex in 1 until sheet.physicalNumberOfRows) {
-                    val row = sheet.getRow(rowIndex) ?: continue
-                    val firstCell = row.getCell(0)?.toString()?.trim() ?: ""
-                    if (firstCell.isBlank() || firstCell.startsWith("说明") || firstCell.startsWith("导出") || firstCell.startsWith("共")) continue
-
-                    val typeStr = row.getCell(1)?.toString()?.trim() ?: ""
-                    val category = row.getCell(2)?.toString()?.trim() ?: "其他"
-                    val amountStr = row.getCell(3)?.toString()?.trim()
-                        ?.replace("¥", "")?.replace("￥", "")?.replace(",", "") ?: ""
-                    val note = row.getCell(5)?.toString()?.trim() ?: ""
-                    val uuid = row.getCell(6)?.toString()?.trim()?.takeIf { it.isNotBlank() }
-
-                    val type = when (typeStr) {
+        val banks = mutableListOf<com.inkqilin.ledger.data.BankAccount>()
+        val categories = mutableListOf<com.inkqilin.ledger.data.Category>()
+        val dates = listOf("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd").map {
+            SimpleDateFormat(it, Locale.US).apply { isLenient = false }
+        }
+        fun date(raw: String): Date? = dates.firstNotNullOfOrNull { format ->
+            val pos = java.text.ParsePosition(0)
+            format.parse(raw, pos)?.takeIf { pos.index == raw.length }
+        }
+        var section = 0
+        for (row in rows) {
+            fun field(index: Int) = row.getOrNull(index).orEmpty()
+            fun number(index: Int) = field(index).trim().replace("¥", "").replace("￥", "").replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
+            val name = field(0).trim().removePrefix("\uFEFF")
+            if (name.isBlank() || name.startsWith("说明")) continue
+            if (name == "日期") { section = 0; continue }
+            if (name == "名称" && field(1) == "类型") { section = 4; continue }
+            if (name == "银行卡资料") { section = 3; continue }
+            if (name == "资产名称") { section = if (field(1) == "变动类型") 2 else 1; continue }
+            if (name.startsWith("─────")) { section = 2; continue }
+            when (section) {
+                0 -> {
+                    val type = when (field(1).trim()) {
                         "收入" -> TransactionType.INCOME
                         "支出" -> TransactionType.EXPENSE
                         else -> continue
                     }
-                    val amount = amountStr.toDoubleOrNull() ?: continue
-                    if (amount <= 0) continue
-                    val date = parseDate(firstCell, listOf(appDateFmt))
-                    bills.add(ParsedBill(date, amount, category.ifBlank { "其他" }, note, type, uuid))
+                    val amount = number(3)?.takeIf { it > 0 } ?: continue
+                    val timestamp = field(8).toLongOrNull()?.let(::Date) ?: date(name) ?: continue
+                    bills.add(ParsedBill(timestamp, amount, field(2).trim().ifBlank { "其他" }, field(5), type,
+                        field(6).trim().ifBlank { null }, field(4).trim().ifBlank { "CNY" }, decodeBankAccount(field(7))))
+                }
+                1 -> assets.add(ParsedAssetData(name, field(1), number(2) ?: continue,
+                    field(7).toLongOrNull() ?: date(field(3))?.time ?: continue,
+                    field(8).toLongOrNull() ?: date(field(4))?.time ?: continue, field(5), field(6).trim().ifBlank { "CNY" }))
+                2 -> flows.add(ParsedFlowData(name, field(1), number(2) ?: continue, number(3) ?: continue,
+                    field(7).toLongOrNull() ?: date(field(4))?.time ?: continue, field(5), field(6).trim().ifBlank { null }, field(8).trim().ifBlank { null }))
+                3 -> decodeBankAccount(name)?.let(banks::add)
+                4 -> {
+                    val type = when (field(1)) { "收入" -> TransactionType.INCOME; "支出" -> TransactionType.EXPENSE; else -> continue }
+                    categories.add(com.inkqilin.ledger.data.Category(name = name, type = type, icon = field(2).ifBlank { "📋" }, color = field(3).ifBlank { "#715CFF" }, sortOrder = field(4).toDoubleOrNull()?.toInt() ?: 0))
                 }
             }
+        }
+        return FullImportData(bills, assets, flows, banks, categories)
+    }
 
-            // Sheet2: 资产与流转
-            if (workbook.numberOfSheets > 1) {
-                workbook.getSheetAt(1)?.let { sheet ->
-                    var inFlowSection = false
-                    for (rowIndex in 1 until sheet.physicalNumberOfRows) {
-                        val row = sheet.getRow(rowIndex) ?: continue
-                        val firstCell = row.getCell(0)?.toString()?.trim() ?: ""
-                        if (firstCell.isBlank() || firstCell.startsWith("说明")) continue
-
-                        // 检测分隔行
-                        if (firstCell.contains("资产流转记录") || firstCell.startsWith("─────")) {
-                            inFlowSection = true
-                            continue
-                        }
-                        // 跳过表头行
-                        if (firstCell == "资产名称") continue
-
-                        if (!inFlowSection) {
-                            // 资产部分
-                            val assetName = firstCell
-                            val assetType = row.getCell(1)?.toString()?.trim() ?: "其他"
-                            val currentValue = row.getCell(2)?.toString()?.trim()
-                                ?.replace("¥", "")?.replace("￥", "")?.replace(",", "")
-                                ?.toDoubleOrNull() ?: continue
-                            val createdAt = row.getCell(3)?.toString()?.trim()?.let { parseDate(it, listOf(appDateFmt)) }?.time ?: System.currentTimeMillis()
-                            val lastUpdated = row.getCell(4)?.toString()?.trim()?.let { parseDate(it, listOf(appDateFmt)) }?.time ?: System.currentTimeMillis()
-                            val note = row.getCell(5)?.toString()?.trim() ?: ""
-                            assets.add(ParsedAssetData(assetName, assetType, currentValue, createdAt, lastUpdated, note))
-                        } else {
-                            // 流转部分
-                            val assetName = firstCell
-                            val flowTypeStr = row.getCell(1)?.toString()?.trim() ?: continue
-                            val amount = row.getCell(2)?.toString()?.trim()
-                                ?.replace("¥", "")?.replace("￥", "")?.replace(",", "")
-                                ?.toDoubleOrNull() ?: continue
-                            val newValue = row.getCell(3)?.toString()?.trim()
-                                ?.replace("¥", "")?.replace("￥", "")?.replace(",", "")
-                                ?.toDoubleOrNull() ?: continue
-                            val flowDate = row.getCell(4)?.toString()?.trim()?.let { parseDate(it, listOf(appDateFmt)) }?.time ?: System.currentTimeMillis()
-                            val note = row.getCell(5)?.toString()?.trim() ?: ""
-                            val uuid = row.getCell(6)?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                            flows.add(ParsedFlowData(assetName, flowTypeStr, amount, newValue, flowDate, note, uuid))
-                        }
+    internal fun appCsvRows(reader: java.io.BufferedReader): Sequence<List<String>> = sequence {
+        val row = mutableListOf<String>()
+        val field = StringBuilder()
+        var quoted = false
+        var c = reader.read()
+        while (c != -1) {
+            when {
+                c == 34 && quoted -> {
+                    val next = reader.read()
+                    if (next == 34) field.append('"') else { quoted = false; c = next; continue }
+                }
+                c == 34 && field.isEmpty() -> quoted = true
+                !quoted && c == 44 -> { row.add(field.toString()); field.setLength(0) }
+                !quoted && (c == 10 || c == 13) -> {
+                    row.add(field.toString()); yield(row.toList()); row.clear(); field.setLength(0)
+                    if (c == 13) {
+                        c = reader.read()
+                        if (c != 10) continue
                     }
                 }
+                else -> field.append(c.toChar())
             }
-
-            workbook.close()
+            c = reader.read()
         }
-        return FullImportData(bills, assets, flows)
+        require(!quoted) { "CSV 引号未闭合" }
+        if (row.isNotEmpty() || field.isNotEmpty()) yield(row + field.toString())
     }
 
     fun parseWechatXlsx(context: Context, uri: Uri): List<ParsedBill> {

@@ -13,6 +13,8 @@ class AssetRepository(
     private val flowDao: AssetFlowDao,
     private val bankDao: com.inkqilin.ledger.data.BankAccountDao,
 ) {
+    fun notificationRoutes() = bankDao.notificationRoutes()
+    suspend fun setNotificationAccount(source: String, id: Long?) = bankDao.setNotificationAccount(source, id)
     fun bankBalances() = bankDao.balances()
     suspend fun saveBankAccount(account: com.inkqilin.ledger.data.BankAccount, balance: Double) = bankDao.saveBalance(account, balance)
     suspend fun deleteBankAccount(id: Long) = bankDao.deleteAccount(id)

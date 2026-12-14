@@ -366,6 +366,16 @@ object RoomMigrations {
         }
     }
 
+    private val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE bank_accounts ADD COLUMN exportKey TEXT NOT NULL DEFAULT ''")
+            db.execSQL("UPDATE bank_accounts SET exportKey = lower(hex(randomblob(16)))")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_accounts_exportKey ON bank_accounts(exportKey)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS notification_account_routes (source TEXT NOT NULL PRIMARY KEY, accountId INTEGER NOT NULL)")
+            com.inkqilin.ledger.data.seedDefaultWallets(db)
+        }
+    }
+
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_2_3,
         MIGRATION_3_4,
@@ -385,5 +395,6 @@ object RoomMigrations {
         MIGRATION_17_18,
         MIGRATION_18_19,
         MIGRATION_19_20,
+        MIGRATION_20_21,
     )
 }

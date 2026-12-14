@@ -120,28 +120,31 @@ fun SettingsScreen(
 
     suspend fun runExport(uri: Uri, format: ExportFormat) {
         exportProgressState = ExportProgressState.Running(0f, "准备导出…")
-        val transactions = when (exportTimeRange) {
-            ExportTimeRange.ALL -> viewModel.allTransactions.first()
+        val range = when (exportTimeRange) {
+            ExportTimeRange.ALL -> null
             ExportTimeRange.THIS_YEAR -> {
-                val range = viewModel.getYearRange(Calendar.getInstance().get(Calendar.YEAR))
-                viewModel.getTransactionsByDateRange(range.first, range.second).first()
+                val (start, end) = viewModel.getYearRange(Calendar.getInstance().get(Calendar.YEAR))
+                start..end
             }
-            ExportTimeRange.CUSTOM -> {
-                val end = exportEndDate + 86400000L - 1
-                viewModel.getTransactionsByDateRange(exportStartDate, end).first()
-            }
+            ExportTimeRange.CUSTOM -> exportStartDate..(exportEndDate + 86400000L - 1)
         }
-        val assets = viewModel.allUserAssets.value
-        val flows = viewModel.allAssetFlows.value
-        val categories = viewModel.allCategories.first()
+        val (transactions, assets, flows, categories, bankAccounts) = try {
+            viewModel.ledgerExportSnapshot(range)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            exportProgressState = null
+            Toast.makeText(context, "读取账本失败，未导出", Toast.LENGTH_SHORT).show()
+            return
+        }
         val success = withContext(Dispatchers.IO) {
             when (format) {
                 ExportFormat.EXCEL ->
-                    ExcelExporter.exportToUri(context, uri, transactions, assets, flows, categories) { p ->
+                    ExcelExporter.exportToUri(context, uri, transactions, assets, flows, categories, bankAccounts) { p ->
                         exportProgressState = ExportProgressState.Running(p.fraction, p.message)
                     }
                 ExportFormat.CSV ->
-                    CsvExporter.exportTransactionsCsv(context, uri, transactions, assets, flows) { p ->
+                    CsvExporter.exportTransactionsCsv(context, uri, transactions, assets, flows, bankAccounts, categories) { p ->
                         exportProgressState = ExportProgressState.Running(p.fraction, p.message)
                     }
             }
@@ -471,21 +474,6 @@ fun SettingsScreen(
                     AnimatedPressButton(
                         onClick = {
                             scope.launch {
-                                val transactions = when (exportTimeRange) {
-                                    ExportTimeRange.ALL -> viewModel.allTransactions.first()
-                                    ExportTimeRange.THIS_YEAR -> {
-                                        val range = viewModel.getYearRange(Calendar.getInstance().get(Calendar.YEAR))
-                                        viewModel.getTransactionsByDateRange(range.first, range.second).first()
-                                    }
-                                    ExportTimeRange.CUSTOM -> {
-                                        val end = exportEndDate + 86400000L - 1
-                                        viewModel.getTransactionsByDateRange(exportStartDate, end).first()
-                                    }
-                                }
-                                if (transactions.isEmpty()) {
-                                    Toast.makeText(context, "暂无数据可导出", Toast.LENGTH_SHORT).show()
-                                    return@launch
-                                }
                                 val ts = System.currentTimeMillis()
                                 when (exportFormat) {
                                     ExportFormat.EXCEL -> exportLauncher.launch("墨麒麟记账_$ts.xlsx")

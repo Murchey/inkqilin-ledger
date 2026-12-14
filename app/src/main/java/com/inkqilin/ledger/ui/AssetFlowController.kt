@@ -35,14 +35,14 @@ class AssetFlowController(
             val count = assets.countByUuid(flow.uuid!!)
             if (count == 0) {
                 assets.insertFlowIgnore(flow)
-                syncAssetValue(flow)
+                syncAssetValue(flow, onlyIfNewer = true)
                 return true
             }
             return false
         } else {
             val f = flow.copy(uuid = UUID.randomUUID().toString())
             assets.insertFlow(f)
-            syncAssetValue(f)
+            syncAssetValue(f, onlyIfNewer = true)
             return true
         }
     }
@@ -78,12 +78,13 @@ class AssetFlowController(
         }
     }
 
-    private suspend fun syncAssetValue(flow: AssetFlow) {
+    private suspend fun syncAssetValue(flow: AssetFlow, onlyIfNewer: Boolean = false) {
         assets.getAssetById(flow.assetId)?.let { asset ->
+            if (onlyIfNewer && flow.date <= asset.lastUpdated) return
             assets.updateAsset(
                 asset.copy(
                     currentValue = flow.newValue,
-                    lastUpdated = System.currentTimeMillis(),
+                    lastUpdated = if (onlyIfNewer) flow.date else System.currentTimeMillis(),
                 )
             )
         }

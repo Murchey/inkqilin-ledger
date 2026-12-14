@@ -6,11 +6,31 @@ import com.inkqilin.ledger.data.SearchSummary
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionDao
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import com.inkqilin.ledger.data.AssetFlow
+import com.inkqilin.ledger.data.BankAccountBalance
+import com.inkqilin.ledger.data.Category
+import com.inkqilin.ledger.data.UserAsset
 import androidx.room.withTransaction
 import com.inkqilin.ledger.data.AppDatabase
 
 /** 账单读写入口。UI/ViewModel 不直接触达 Dao。 */
 class TransactionRepository(private val dao: TransactionDao, private val db: AppDatabase) {
+    data class ExportSnapshot(
+        val transactions: List<Transaction>, val assets: List<UserAsset>, val flows: List<AssetFlow>,
+        val categories: List<Category>, val bankAccounts: List<BankAccountBalance>,
+    )
+
+    suspend fun exportSnapshot(range: LongRange?) = db.withTransaction {
+        ExportSnapshot(
+            (if (range == null) dao.getAllTransactions() else dao.getTransactionsByDateRange(range.first, range.last)).first(),
+            db.userAssetDao().getAllAssets().first(),
+            db.assetFlowDao().getAllFlows().first(),
+            db.categoryDao().getAllCategories().first(),
+            db.bankAccountDao().balances().first(),
+        )
+    }
+
     suspend fun saveManual(transaction: Transaction, editing: Boolean) = db.withTransaction {
         require(transaction.amount.isFinite() && transaction.amount > 0) { "账单金额无效" }
         transaction.bankAccountId?.let { id ->
@@ -18,14 +38,39 @@ class TransactionRepository(private val dao: TransactionDao, private val db: App
         }
         if (editing) dao.updateTransaction(transaction) else dao.insertTransaction(transaction)
     }
+    suspend fun importTransfer(transaction: Transaction, account: com.inkqilin.ledger.data.BankAccount?): Boolean = db.withTransaction {
+        val uuid = transaction.uuid
+        if (!uuid.isNullOrBlank() && dao.countByUuid(uuid) > 0) return@withTransaction false
+        val accountId = account?.let {
+            require(it.currency == transaction.currency) { "导入账户币种与账单不一致" }
+            resolveImportedAccount(it)
+        }
+        val row = transaction.copy(id = 0, bankAccountId = accountId, uuid = uuid ?: java.util.UUID.randomUUID().toString())
+        dao.insertTransactionIgnore(row) != -1L
+    }
+    private suspend fun resolveImportedAccount(account: com.inkqilin.ledger.data.BankAccount): Long {
+        val banks = db.bankAccountDao()
+        val existing = banks.findByExportKey(account.exportKey) ?: return banks.insert(account.copy(id = 0))
+        require(existing.currency == account.currency) { "账户币种冲突" }
+        if (existing.exportKey in setOf("wallet-wechat-v1", "wallet-alipay-v1") && existing.openingBalance == 0.0 && banks.transactionCount(existing.id) == 0) {
+            banks.update(existing.copy(openingBalance = account.openingBalance))
+        }
+        return existing.id
+    }
+    suspend fun importBankAccount(account: com.inkqilin.ledger.data.BankAccount) = db.withTransaction {
+        resolveImportedAccount(account)
+    }
     fun getAllTransactions(): Flow<List<Transaction>> = dao.getAllTransactions()
     fun getTransactionsByCategory(category: String): Flow<List<Transaction>> =
         dao.getTransactionsByCategory(category)
 
     fun searchTransactions(query: String): Flow<List<Transaction>> = dao.searchTransactions(query)
     suspend fun insertTransaction(transaction: Transaction) = dao.insertTransaction(transaction)
-    suspend fun insertNotificationIfAbsent(transaction: Transaction): Boolean =
-        dao.insertNotificationIfAbsent(transaction)
+    suspend fun insertNotificationIfAbsent(transaction: Transaction, source: String? = null): Boolean = db.withTransaction {
+        val accountId = source?.let { db.bankAccountDao().notificationAccountId(it) }
+        val validId = accountId?.takeIf { db.bankAccountDao().find(it)?.currency == transaction.currency }
+        dao.insertNotificationIfAbsent(if (source == null) transaction else transaction.copy(bankAccountId = validId))
+    }
     suspend fun updateTransaction(transaction: Transaction) = saveManual(transaction, editing = true)
     suspend fun deleteTransaction(transaction: Transaction) = dao.deleteTransaction(transaction)
     fun getTotalIncome(): Flow<Double?> = dao.getTotalIncome()

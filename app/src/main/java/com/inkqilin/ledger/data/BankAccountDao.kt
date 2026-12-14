@@ -8,6 +8,28 @@ interface BankAccountDao {
     @Query("SELECT b.*, b.openingBalance + COALESCE(SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END), 0) AS balance FROM bank_accounts b LEFT JOIN transactions t ON t.bankAccountId = b.id AND t.currency = b.currency GROUP BY b.id ORDER BY b.id")
     fun balances(): Flow<List<BankAccountBalance>>
 
+    @Query("SELECT COUNT(*) FROM transactions WHERE bankAccountId = :id")
+    suspend fun transactionCount(id: Long): Int
+    @Query("SELECT * FROM bank_accounts WHERE exportKey = :key")
+    suspend fun findByExportKey(key: String): BankAccount?
+    @Query("SELECT * FROM notification_account_routes")
+    fun notificationRoutes(): Flow<List<NotificationAccountRoute>>
+    @Query("SELECT accountId FROM notification_account_routes WHERE source = :source")
+    suspend fun notificationAccountId(source: String): Long?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putNotificationRoute(route: NotificationAccountRoute)
+    @Query("DELETE FROM notification_account_routes WHERE source = :source")
+    suspend fun clearNotificationRoute(source: String)
+    @Query("DELETE FROM notification_account_routes WHERE accountId = :id")
+    suspend fun clearNotificationRoutesForAccount(id: Long)
+    @androidx.room.Transaction
+    suspend fun setNotificationAccount(source: String, id: Long?) {
+        if (id == null) clearNotificationRoute(source) else {
+            require(find(id)?.currency == "CNY") { "请选择人民币账户" }
+            putNotificationRoute(NotificationAccountRoute(source, id))
+        }
+    }
+
     @Insert suspend fun insert(account: BankAccount): Long
     @Update suspend fun update(account: BankAccount)
 
@@ -26,7 +48,7 @@ interface BankAccountDao {
         } else {
             val existing = checkNotNull(find(account.id)) { "银行卡已删除" }
             require(existing.currency == account.currency) { "已有账户的币种不能更改" }
-            update(account.copy(openingBalance = currentBalance - netChange(account.id, account.currency)))
+            update(account.copy(exportKey = existing.exportKey, openingBalance = currentBalance - netChange(account.id, account.currency)))
         }
     }
 
@@ -36,6 +58,7 @@ interface BankAccountDao {
     suspend fun remove(id: Long)
     @androidx.room.Transaction
     suspend fun deleteAccount(id: Long) {
+        clearNotificationRoutesForAccount(id)
         unlink(id)
         remove(id)
     }

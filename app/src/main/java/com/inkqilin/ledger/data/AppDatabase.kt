@@ -23,8 +23,9 @@ import com.inkqilin.ledger.data.migrations.RoomMigrations
         RecycledCycleBill::class,
         NotificationLog::class,
         BankAccount::class,
+        NotificationAccountRoute::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +57,8 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(*RoomMigrations.ALL)
                     // DELETE 时用零覆盖行内容，降低从 db 文件残留页恢复账单的可能
                     .addCallback(object : Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) { seedDefaultWallets(db) }
+
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             runCatching { db.execSQL("PRAGMA secure_delete = ON") }
                         }

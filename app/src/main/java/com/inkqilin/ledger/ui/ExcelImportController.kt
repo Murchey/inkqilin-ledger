@@ -45,12 +45,14 @@ class ExcelImportController(
                 result.newCategories.forEach { category ->
                     categoryDao.insertCategory(category)
                 }
-                result.transactions.forEach { transaction: Transaction ->
-                    transactionDao.insertTransaction(transaction)
+                result.bankAccounts.forEach { transactionDao.importBankAccount(it) }
+                var inserted = 0
+                result.transactions.forEachIndexed { index, transaction ->
+                    if (transactionDao.importTransfer(transaction, result.linkedAccounts[index])) inserted++
                 }
                 onImported()
                 _excelProgress.value = 1f to "导入完成"
-                onDone?.invoke(result.transactions.size, result.newCategories.size)
+                onDone?.invoke(inserted, result.newCategories.size)
                 kotlinx.coroutines.delay(400)
             } catch (e: Exception) {
                 Log.e("TransactionVM", "import failed", e)

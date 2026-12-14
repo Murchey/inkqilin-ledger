@@ -22,7 +22,8 @@ import com.inkqilin.ledger.util.FormatMoney
 
 @Composable
 internal fun BankAccountPicker(
-    accounts: List<BankAccountBalance>, currency: String, selectedId: Long?, isIncome: Boolean, onSelect: (Long?) -> Unit,
+    accounts: List<BankAccountBalance>, currency: String, selectedId: Long?, isIncome: Boolean,
+    modifier: Modifier = Modifier, onSelect: (Long?) -> Unit,
 ) {
     val available = remember(accounts, currency) { accounts.filter { it.account.currency == currency } }
     var expanded by remember { mutableStateOf(false) }
@@ -32,7 +33,7 @@ internal fun BankAccountPicker(
     val brand = LiquidColors.of(isDark).brand
     val title = if (isIncome) "收款账户" else "支付账户"
     val shape = RoundedCornerShape(LiquidRadius.Sm)
-    Box(Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp)) {
+    Box(modifier.fillMaxWidth()) {
         LiquidCard(
             modifier = Modifier.fillMaxWidth().border(1.dp, brand.copy(alpha = 0.55f), shape),
             size = LiquidSize.Sm,

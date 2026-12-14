@@ -44,6 +44,9 @@ class TransactionViewModel(
 ) : ViewModel() {
     val bankGuideSeen: StateFlow<Boolean?> = themeManager.bankGuideSeen.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     fun dismissBankGuide() { viewModelScope.launch { themeManager.markBankGuideSeen() } }
+    val notificationAccountRoutes = assets.notificationRoutes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    suspend fun setNotificationAccount(source: String, id: Long?) = assets.setNotificationAccount(source, id)
+    suspend fun ledgerExportSnapshot(range: LongRange?) = transactionDao.exportSnapshot(range)
     val bankAccounts = assets.bankBalances().distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     suspend fun saveBankAccount(account: BankAccount, balance: Double) = assets.saveBankAccount(account, balance)
@@ -812,17 +815,22 @@ class TransactionViewModel(
      */
     private val billImport = BillImportController(
         scope = viewModelScope,
+        importBank = { transactionDao.importBankAccount(it) },
+        importCategory = { category ->
+            val exists = categoryDao.getAllCategories().first().any { it.name == category.name && it.type == category.type }
+            if (!exists) categoryDao.insertCategory(category.copy(id = 0))
+        },
         importBill = { bill ->
-            importTransactionSkipDuplicates(
+            transactionDao.importTransfer(
                 Transaction(
                     amount = bill.amount,
                     note = bill.note,
                     category = bill.category,
                     type = bill.type,
                     date = bill.date.time,
-                    currency = "CNY",
+                    currency = bill.currency,
                     uuid = bill.uuid
-                )
+                ), bill.bankAccount
             )
         },
         assetPort = object : AssetImportPort {
@@ -883,7 +891,9 @@ class TransactionViewModel(
         parsedBills: List<BillImporter.ParsedBill>,
         parsedAssets: List<BillImporter.ParsedAssetData>,
         parsedFlows: List<BillImporter.ParsedFlowData>,
-    ): Boolean = billImport.Start(parsedBills, parsedAssets, parsedFlows) != null
+        parsedBanks: List<BankAccount> = emptyList(),
+        parsedCategories: List<Category> = emptyList(),
+    ): Boolean = billImport.Start(parsedBills, parsedAssets, parsedFlows, parsedBanks, parsedCategories) != null
 
     /** 消费 Done 的一次性导航返回；第二次起返回 false，旋转重建不会重复返回。 */
     fun consumeImportDone(): Boolean = billImport.ConsumeDone()

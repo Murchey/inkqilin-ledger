@@ -51,6 +51,8 @@ class BillImportController(
     private val assetPort: AssetImportPort,
     /** 中断日志（默认不落日志，保持本类可在纯 JVM 单测中直接构造）。 */
     private val logError: (Throwable) -> Unit = {},
+    private val importBank: suspend (com.inkqilin.ledger.data.BankAccount) -> Unit = {},
+    private val importCategory: suspend (com.inkqilin.ledger.data.Category) -> Unit = {},
 ) {
     /** 导入门闩：点击瞬间同步抢占；写入开始后永不释放。 */
     private val gate = AtomicBoolean(false)
@@ -70,13 +72,15 @@ class BillImportController(
         bills: List<BillImporter.ParsedBill>,
         assets: List<BillImporter.ParsedAssetData>,
         flows: List<BillImporter.ParsedFlowData>,
+        bankAccounts: List<com.inkqilin.ledger.data.BankAccount> = emptyList(),
+        categories: List<com.inkqilin.ledger.data.Category> = emptyList(),
     ): Job? {
         // 门闩一旦抢占就只在 BeginSession（真正的新一次进入）时释放：
         // 写入中、Done、中断后的任何重复 start 都在这里被拦成无操作。
         if (!gate.compareAndSet(false, true)) return null
         doneConsumed.set(false)
         _state.value = BillImportState.Running(0f, "准备导入…")
-        return scope.launch { Run(bills, assets, flows) }
+        return scope.launch { Run(bills, assets, flows, bankAccounts, categories) }
     }
 
     /**
@@ -104,6 +108,8 @@ class BillImportController(
         bills: List<BillImporter.ParsedBill>,
         assets: List<BillImporter.ParsedAssetData>,
         flows: List<BillImporter.ParsedFlowData>,
+        bankAccounts: List<com.inkqilin.ledger.data.BankAccount>,
+        categories: List<com.inkqilin.ledger.data.Category>,
     ) {
         var imported = 0
         var skipped = 0
@@ -112,6 +118,8 @@ class BillImportController(
         // 这样“已写入 N 项资产 / N 条流转”是真实落库数，不是提交数。
         var counts = AssetImportCounts()
         try {
+            categories.forEach { importCategory(it) }
+            bankAccounts.forEach { importBank(it) }
             val billTotal = bills.size.coerceAtLeast(1)
             bills.forEachIndexed { index, bill ->
                 if (importBill(bill)) {
@@ -140,7 +148,8 @@ class BillImportController(
                 onCounts = { counts = it },
             )
 
-            _state.value = BillImportState.Done(DescribeImportResult(imported, skipped, counts))
+            _state.value = BillImportState.Done(DescribeImportResult(imported, skipped, counts) +
+                if (bankAccounts.isNotEmpty() || categories.isNotEmpty()) "；已处理 " + bankAccounts.size + " 张银行卡、" + categories.size + " 个分类" else "")
         } catch (e: CancellationException) {
             // 页面作用域被销毁（ViewModel 清理）时自然退出，不写成“已中断”误导用户。
             throw e

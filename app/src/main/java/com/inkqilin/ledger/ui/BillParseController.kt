@@ -28,6 +28,8 @@ sealed interface BillParseState {
         val bills: List<BillImporter.ParsedBill>,
         val assets: List<BillImporter.ParsedAssetData>,
         val flows: List<BillImporter.ParsedFlowData>,
+        val bankAccounts: List<com.inkqilin.ledger.data.BankAccount> = emptyList(),
+        val categories: List<com.inkqilin.ledger.data.Category> = emptyList(),
     ) : BillParseState
 
     /** 解析成功但三类记录全为空：屏幕展示原有“未识别到可导入记录”空态并提示原文案。 */
@@ -126,11 +128,11 @@ class BillParseController(
         try {
             val result = parse(format, uri)
             // 只有三类记录全空才算“没识别到”；资产/流转单独有数据时也要进预览页。
-            if (result.bills.isEmpty() && result.assets.isEmpty() && result.flows.isEmpty()) {
+            if (result.bills.isEmpty() && result.assets.isEmpty() && result.flows.isEmpty() && result.bankAccounts.isEmpty() && result.categories.isEmpty()) {
                 noticeConsumed.set(false)
                 _state.value = BillParseState.Empty
             } else {
-                _state.value = BillParseState.Parsed(result.bills, result.assets, result.flows)
+                _state.value = BillParseState.Parsed(result.bills, result.assets, result.flows, result.bankAccounts, result.categories)
             }
         } catch (e: CancellationException) {
             // ViewModel 清理时自然退出，不写成“解析失败”误导用户。

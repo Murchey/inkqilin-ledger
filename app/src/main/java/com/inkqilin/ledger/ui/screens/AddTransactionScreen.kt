@@ -235,7 +235,10 @@ fun AddTransactionScreen(
             }
 
             if (bankAccounts.isNotEmpty() || accountId != null) item(key = "payment_account") {
-                BankAccountPicker(bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME) { accountId = it }
+                BankAccountPicker(
+                    bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME,
+                    Modifier.padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp),
+                ) { accountId = it }
             }
 
             // 日期字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 AssistChip

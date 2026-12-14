@@ -15,8 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,9 +57,9 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
         val account = accounts.firstOrNull { "bank:" + it.account.id == id }
         if (account == null) currencyCard(id.removePrefix("currency:")) else BankFace(account, if (preview) null else onManage)
     }
-    Column {
+    Column(Modifier.zIndex(if (reveal) 1f else 0f)) {
         Box(
-            Modifier.fillMaxWidth().clipToBounds().padding(top = layerStep * layers.size).height(faceHeight)
+            Modifier.fillMaxWidth().padding(top = layerStep * layers.size).height(faceHeight)
                 .semantics {
                     stateDescription = "第 " + (index + 1) + " 张，共 " + cards.size + " 张"
                     customActions = listOf(
@@ -112,7 +112,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                 }
             }
             if (reveal) {
-                Box(Modifier.matchParentSize().clipToBounds().clearAndSetSemantics {}.graphicsLayer {
+                Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
                     val progress = (abs(offset.floatValue) / (size.height * 0.40f).coerceAtLeast(1f)).coerceIn(0f, 1f)
                     scaleX = 0.94f + 0.06f * progress
                     scaleY = scaleX

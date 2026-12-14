@@ -87,7 +87,9 @@ fun BillImportScreen(
     val parsedBillCount = parsedBills.size
     val parsedAssetCount = parsedAssets.size
     val parsedFlowCount = parsedFlows.size
-    val parsedTotal = parsedBillCount + parsedAssetCount + parsedFlowCount
+    val parsedBanks = parsed?.bankAccounts.orEmpty()
+    val parsedCategories = parsed?.categories.orEmpty()
+    val parsedTotal = parsedBillCount + parsedAssetCount + parsedFlowCount + parsedBanks.size + parsedCategories.size
 
     // 导入状态由 ViewModel 持有（viewModelScope）：旋转屏幕 / Activity 重建后继续显示同一进度，
     // 且本页只观察不触发，重建不会重新启动导入。门闩同样在 ViewModel，重复 start 无操作。
@@ -153,7 +155,7 @@ fun BillImportScreen(
             val format = selectedFormat!!
             val mime = when (format) {
                 "alipay" -> "text/*"
-                else -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                else -> "*/*"
             }
             filePicker.launch(mime)
         }
@@ -381,6 +383,12 @@ fun BillImportScreen(
                 }
                 // 资产/流转只读预览：这两类记录没有编辑入口（历史导入也从未支持编辑），
                 // 这里保证账单为空时它们仍能单独核对与导入。
+                if (parsedCategories.isNotEmpty()) {
+                    item { Text("自定义分类：" + parsedCategories.size + " 个", modifier = Modifier.padding(16.dp)) }
+                }
+                if (parsedBanks.isNotEmpty()) {
+                    item { Text("银行卡资料：" + parsedBanks.size + " 张", modifier = Modifier.padding(16.dp)) }
+                }
                 if (parsedAssets.isNotEmpty()) {
                     item { ParsedSectionLabel("资产 $parsedAssetCount 项") }
                     items(parsedAssets) { asset ->
@@ -431,6 +439,8 @@ fun BillImportScreen(
                             parsedBills = parsedBills,
                             parsedAssets = parsedAssets,
                             parsedFlows = parsedFlows,
+                            parsedBanks = parsedBanks,
+                            parsedCategories = parsedCategories,
                         )
                     },
                     modifier = Modifier
