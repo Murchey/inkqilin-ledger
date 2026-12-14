@@ -59,6 +59,26 @@ class BankCardStackGestureTest {
         rule.runOnIdle { org.junit.Assert.assertEquals(1, manageClicks) }
     }
 
+    @Test fun topCardFollowsArcBeforeItJoinsTheBottom() {
+        showStack(3)
+        val stack = rule.onNode(hasStateDescription("第 1 张，共 3 张"))
+        val before = rule.onNodeWithTag("bank-stack-card-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        rule.mainClock.autoAdvance = false
+        val actions = stack.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        rule.runOnIdle { actions.first { it.label == "下一张卡片" }.action() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(80)
+        val outgoing = rule.onNodeWithTag("bank-stack-card-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("before=$before outgoing=$outgoing", outgoing.top < before.top)
+        org.junit.Assert.assertTrue(outgoing.left > before.left)
+        rule.onNodeWithText("上下滑动 · 1 / 3").assertExists()
+        rule.mainClock.advanceTimeBy(500)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("上下滑动 · 2 / 3").assertExists()
+        val after = rule.onNodeWithTag("bank-stack-card-0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(before, after)
+    }
+
     @Test fun verticalDragTurnsBothWaysAndShortDragReturns() {
         showStack(7)
         rule.onNodeWithText("+2 张", useUnmergedTree = true).assertDoesNotExist()

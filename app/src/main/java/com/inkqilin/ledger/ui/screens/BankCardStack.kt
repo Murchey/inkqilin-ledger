@@ -39,108 +39,153 @@ import kotlin.math.abs
 @Composable
 internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: List<String>, onManage: () -> Unit, currencyCard: @Composable (String) -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val cards = (currencyCodes.ifEmpty { listOf("") }.map { "currency:" + it }) + accounts.map { "bank:" + it.account.id }
+    val cards = currencyCodes.ifEmpty { listOf("") }.map { "currency:" + it } + accounts.map { "bank:" + it.account.id }
     val index = cards.indexOf(selectedId).coerceAtLeast(0)
     val current = cards[index]
-    fun neighbor(direction: Int) = cards[(index + direction + cards.size) % cards.size]
     val scope = rememberCoroutineScope()
-    val offset = remember(current, cards) { mutableFloatStateOf(0f) }
+    var progress by remember(current, cards) { mutableFloatStateOf(0f) }
     var direction by remember(current, cards) { mutableIntStateOf(1) }
-    var reveal by remember(current, cards) { mutableStateOf(false) }
+    var dragging by remember(current, cards) { mutableStateOf(false) }
     var settleJob by remember(current, cards) { mutableStateOf<Job?>(null) }
     DisposableEffect(current, cards) { onDispose { settleJob?.cancel() } }
-    val backgroundLayers = bankStackBackgroundLayers(cards.size)
+    val moving = dragging || settleJob?.isActive == true
+    val layers = bankStackBackgroundLayers(cards.size)
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     val layerStep = 44.dp * fontScale
-    // 固定牌位高度；随系统字号调整，不随顶卡内容或拖动变化。
     val faceHeight = 220.dp + 112.dp * (fontScale - 1f)
     val shape = RoundedCornerShape(28.dp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val heightPx = with(density) { faceHeight.toPx() }
+    val stepPx = with(density) { layerStep.toPx() }
+    val baseIndex = if (moving && direction < 0) (index - 1 + cards.size) % cards.size else index
+    val phase = if (moving && direction < 0) 1f - progress else progress
+    fun settle(turn: Boolean) {
+        settleJob = scope.launch {
+            animate(progress, if (turn) 1f else 0f, animationSpec = tween(if (turn) 580 else 220)) { value, _ -> progress = value }
+            if (turn) selectedId = cards[(index + direction + cards.size) % cards.size]
+            progress = 0f
+            dragging = false
+            settleJob = null
+        }
+    }
     val render: @Composable (String, Boolean) -> Unit = { id, preview ->
         val account = accounts.firstOrNull { "bank:" + it.account.id == id }
         if (account == null) currencyCard(id.removePrefix("currency:")) else BankFace(account, if (preview) null else onManage)
     }
-    Column(Modifier.zIndex(if (reveal) 1f else 0f)) {
+    Column(Modifier.zIndex(if (moving) 1f else 0f)) {
         Box(
-            Modifier.fillMaxWidth().padding(top = layerStep * backgroundLayers).height(faceHeight)
+            Modifier.fillMaxWidth().padding(top = layerStep * layers).height(faceHeight)
                 .semantics {
                     stateDescription = "第 " + (index + 1) + " 张，共 " + cards.size + " 张"
                     customActions = listOf(
-                        CustomAccessibilityAction("上一张卡片") { selectedId = neighbor(-1); true },
-                        CustomAccessibilityAction("下一张卡片") { selectedId = neighbor(1); true },
+                        CustomAccessibilityAction("上一张卡片") { if (!moving && cards.size > 1) { direction = -1; dragging = true; settle(true) }; true },
+                        CustomAccessibilityAction("下一张卡片") { if (!moving && cards.size > 1) { direction = 1; dragging = true; settle(true) }; true },
                     )
                 }
                 .pointerInput(cards, current) {
-                    fun settle(turn: Boolean) {
-                        val targetId = neighbor(direction)
-                        val target = if (turn) -direction * size.height * 1.15f else 0f
-                        settleJob = scope.launch {
-                            animate(offset.floatValue, target, animationSpec = tween(if (turn) 210 else 180)) { value, _ ->
-                                offset.floatValue = value
-                            }
-                            if (turn) selectedId = targetId else reveal = false
-                        }
-                    }
+                    var distance = 0f
                     detectVerticalDragGestures(
-                        onDragStart = { settleJob?.cancel() },
+                        onDragStart = { distance = 0f },
                         onVerticalDrag = { change, amount ->
                             change.consume()
-                            offset.floatValue += amount
-                            direction = if (offset.floatValue < 0f) 1 else -1
-                            reveal = true
+                            if (settleJob?.isActive != true && cards.size > 1) {
+                                distance += amount
+                                direction = if (distance < 0f) 1 else -1
+                                dragging = true
+                                progress = (abs(distance) / (size.height * 0.9f)).coerceIn(0f, 0.45f)
+                            }
                         },
-                        onDragEnd = { settle(abs(offset.floatValue) >= size.height * 0.23f) },
-                        onDragCancel = { settle(false) },
+                        onDragEnd = { if (dragging && settleJob?.isActive != true) settle(abs(distance) >= size.height * 0.23f) },
+                        onDragCancel = { if (dragging && settleJob?.isActive != true) settle(false) },
                     )
                 }
         ) {
-            (backgroundLayers downTo 1).forEach { depth ->
-                val behind = neighbor(depth)
-                val account = accounts.firstOrNull { "bank:" + it.account.id == behind }
-                Box(
-                    Modifier.matchParentSize()
-                        .padding(horizontal = (16 + depth * 7).dp)
-                        .offset(y = -(layerStep * depth))
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().height(layerStep).padding(horizontal = 18.dp)
-                            .testTag("bank-stack-header-" + depth).clearAndSetSemantics {},
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Render only the visible cards and the next card entering the back of the stack.
+            val visibleDepth = if (moving) minOf(cards.lastIndex, layers + 1) else layers
+            (visibleDepth downTo 0).forEach { depth ->
+                val id = cards[(baseIndex + depth) % cards.size]
+                val pose = bankStackCardPose(depth, cards.size, phase)
+                val account = accounts.firstOrNull { "bank:" + it.account.id == id }
+                val fullFace = when (depth) {
+                    0 -> 1f - ((phase - 0.5f) * 2f).coerceIn(0f, 1f)
+                    1 -> phase
+                    else -> 0f
+                }
+                key(id) {
+                    Box(
+                        Modifier.matchParentSize().zIndex(pose.z)
+                            .graphicsLayer {
+                                translationX = pose.arcX * size.width
+                                translationY = pose.arcY * heightPx - pose.depth * stepPx
+                                scaleX = 1f - pose.depth.coerceAtMost(3f) * 0.025f
+                                scaleY = scaleX
+                                rotationZ = pose.rotation
+                                alpha = pose.alpha
+                            }.testTag("bank-stack-card-" + depth)
                     ) {
-                        if (account != null) {
-                            BankBrandIcon(bankBrandFor(account.account), Modifier.size(24.dp))
-                        } else {
-                            Icon(Icons.Default.CurrencyExchange, contentDescription = null, modifier = Modifier.size(24.dp))
+                        if (fullFace > 0f) {
+                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fullFace }
+                                .then(if (moving || depth != 0) Modifier.clearAndSetSemantics {} else Modifier)) {
+                                render(id, moving || depth != 0)
+                            }
                         }
-                        Text(
-                            account?.account?.bankName?.ifBlank { account.account.name }
-                                ?: behind.removePrefix("currency:").ifBlank { "币种总览" },
-                            style = LiquidType.Caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (fullFace < 1f) {
+                            Box(
+                                Modifier.fillMaxSize().padding(horizontal = LiquidSpace.PagePadding)
+                                    .graphicsLayer { alpha = 1f - fullFace }
+                                    .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().height(layerStep).padding(horizontal = 18.dp)
+                                        .testTag("bank-stack-header-" + depth).clearAndSetSemantics {},
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (account != null) BankBrandIcon(bankBrandFor(account.account), Modifier.size(24.dp))
+                                    else Icon(Icons.Default.CurrencyExchange, contentDescription = null, modifier = Modifier.size(24.dp))
+                                    Text(account?.account?.bankName?.ifBlank { account.account.name }
+                                        ?: id.removePrefix("currency:").ifBlank { "币种总览" },
+                                        style = LiquidType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
                     }
                 }
             }
-            if (reveal) {
-                Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
-                    val progress = (abs(offset.floatValue) / (size.height * 0.40f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    scaleX = 0.94f + 0.06f * progress
-                    scaleY = scaleX
-                }) { render(neighbor(direction), true) }
-            }
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                translationY = offset.floatValue
-                rotationZ = (offset.floatValue / size.height.coerceAtLeast(1f) * 6f).coerceIn(-5f, 5f)
-            }) { render(current, false) }
         }
         Text("上下滑动 · " + (index + 1) + " / " + cards.size,
             Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
             style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+internal data class BankStackCardPose(
+    val depth: Float, val arcX: Float = 0f, val arcY: Float = 0f,
+    val rotation: Float = 0f, val z: Float, val alpha: Float = 1f,
+)
+
+/** Fixed exit-and-return path. The card changes depth only while clear of the stack. */
+internal fun bankStackCardPose(depth: Int, total: Int, progress: Float): BankStackCardPose {
+    val phase = progress.coerceIn(0f, 1f)
+    if (depth > 0) {
+        val position = depth - phase
+        return BankStackCardPose(depth = position, z = -position,
+            alpha = (3f - position).coerceIn(0f, 1f))
+    }
+    val returning = phase >= 0.5f
+    val leg = if (returning) (phase - 0.5f) * 2f else phase * 2f
+    val eased = leg * leg * (3f - 2f * leg)
+    val excursion = if (returning) 1f - eased else eased
+    val bottom = (total - 1).coerceAtMost(3).toFloat()
+    return BankStackCardPose(
+        depth = if (returning) bottom * eased else 0f,
+        arcX = 0.13f * excursion + if (returning) 0.28f * eased * excursion else 0f,
+        arcY = -1.14f * excursion,
+        rotation = 9f * excursion,
+        z = if (returning) -total.toFloat() else 1f,
+        alpha = if (total > 3 && returning) 1f - eased else 1f,
+    )
 }
 
 @Composable
