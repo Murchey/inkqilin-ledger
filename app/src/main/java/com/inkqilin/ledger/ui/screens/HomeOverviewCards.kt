@@ -139,10 +139,12 @@ internal fun MultiCurrencyOverviewCards(
     displayCalendar: Calendar,
     onMonthClick: () -> Unit,
     enableAnimations: Boolean,
-    translucent: Boolean = false
+    translucent: Boolean = false,
+    stackMode: Boolean = false,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     LazyRow(
+        userScrollEnabled = !stackMode,
         contentPadding = PaddingValues(horizontal = LiquidSpace.PagePadding),
         horizontalArrangement = Arrangement.spacedBy(LiquidSpace.CardGap)
     ) {
@@ -166,7 +168,7 @@ internal fun MultiCurrencyOverviewCards(
             // Glass 材质：每张卡中性，币种色只做小圆点强调
             LiquidCard(
                 modifier = Modifier
-                    .width(300.dp)
+                    .then(if (stackMode) Modifier.fillParentMaxWidth() else Modifier.width(300.dp))
                     .pressScale(interactionSource)
                     .clickable(
                         interactionSource = interactionSource,

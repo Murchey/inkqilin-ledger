@@ -42,6 +42,17 @@ class TransactionViewModel(
     private val assets: AssetRepository,
     private val themeManager: ThemeManager
 ) : ViewModel() {
+    val bankGuideSeen: StateFlow<Boolean?> = themeManager.bankGuideSeen.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    fun dismissBankGuide() { viewModelScope.launch { themeManager.markBankGuideSeen() } }
+    val bankAccounts = assets.bankBalances().distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    suspend fun saveBankAccount(account: BankAccount, balance: Double) = assets.saveBankAccount(account, balance)
+    suspend fun deleteBankAccount(id: Long) = assets.deleteBankAccount(id)
+    suspend fun saveManualTransaction(transaction: Transaction, editing: Boolean) {
+        val tx = if (!editing && transaction.uuid == null) transaction.copy(uuid = java.util.UUID.randomUUID().toString()) else transaction
+        transactionDao.saveManual(tx, editing)
+        notifyWidgets()
+    }
     private val userAssetDao get() = assets
     private val assetFlowDao get() = assets
     // Eagerly 保持缓存：子页面返回时首帧就能拿到完整账单，避免空列表闪断导致滚动位置丢失

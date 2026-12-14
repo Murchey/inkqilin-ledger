@@ -61,6 +61,10 @@ fun AddTransactionScreen(
     var selectedContact by remember { mutableStateOf<RenQingContact?>(null) }
     var selectedCurrency by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.currency ?: "CNY") }
     val scope = rememberCoroutineScope()
+    val bankAccounts by viewModel.bankAccounts.collectAsState()
+    var accountId by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.bankAccountId) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
 
     val allCategories by viewModel.allCategories.collectAsState(initial = emptyList())
     val categories = allCategories.filter { it.type == type }
@@ -414,6 +418,10 @@ fun AddTransactionScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
+            if (bankAccounts.isNotEmpty() || accountId != null) item(key = "payment_account") {
+                BankAccountPicker(bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME) { accountId = it }
+            }
+
             val chunkedCategories = categories.chunked(3)
             chunkedCategories.forEach { rowCategories ->
                 item {
@@ -513,30 +521,45 @@ fun AddTransactionScreen(
                 val saveInteractionSource = remember { MutableInteractionSource() }
                 // 品牌实色药丸：52dp 高 / 26dp 圆角；Shape remember 缓存，文字用 palette.onBrand
                 val saveShape = remember { RoundedCornerShape(26.dp) }
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding)) }
                 Button(
+                    enabled = !saving,
                     onClick = {
                         val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
                         if (amountDouble > 0 && category.isNotEmpty()) {
                             val savedTransaction = existingTransaction?.copy(
                                 amount = amountDouble, category = category, note = note,
-                                date = date, type = type, currency = selectedCurrency
+                                date = date, type = type, currency = selectedCurrency, bankAccountId = accountId
                             ) ?: Transaction(
                                 amount = amountDouble, category = category, note = note,
-                                date = date, type = type, currency = selectedCurrency
+                                date = date, type = type, currency = selectedCurrency, bankAccountId = accountId
                             )
-                            if (existingTransaction == null) viewModel.addTransaction(savedTransaction)
-                            else viewModel.updateTransaction(savedTransaction)
-                            if (note.isNotBlank()) {
-                                viewModel.addRecentNote(note)
+                            saving = true
+                            saveError = null
+                            scope.launch {
+                                try {
+                                    viewModel.saveManualTransaction(savedTransaction, editing = existingTransaction != null)
+                                    if (note.isNotBlank()) {
+                                        viewModel.addRecentNote(note)
+                                    }
+                                    if (syncToRenQing && existingTransaction == null) {
+                                        renQingViewModel.addRenQingEventFromTransaction(
+                                            amountDouble, type, category, note, date,
+                                            contactId = selectedContact?.id ?: 0,
+                                            contactName = selectedContact?.name ?: ""
+                                        )
+                                    }
+                                    onSaved()
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: IllegalArgumentException) {
+                                    saveError = e.message ?: "支付账户无效"
+                                } catch (_: Exception) {
+                                        saveError = "无法保存账单，请重试"
+                                } finally {
+                                    saving = false
+                                }
                             }
-                            if (syncToRenQing && existingTransaction == null) {
-                                renQingViewModel.addRenQingEventFromTransaction(
-                                    amountDouble, type, category, note, date,
-                                    contactId = selectedContact?.id ?: 0,
-                                    contactName = selectedContact?.name ?: ""
-                                )
-                            }
-                            onSaved()
                         }
                     },
                     modifier = Modifier

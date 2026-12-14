@@ -66,6 +66,7 @@ fun HomeScreen(
     onNavigateToAssetManagement: () -> Unit = {}
 ) {
     // StateFlow 已有缓存值，不要再用 emptyList 当 initial，否则返回首页时会闪一帧空列表
+    val bankAccounts by viewModel.bankAccounts.collectAsState()
     val allTransactions by viewModel.allTransactions.collectAsState()
     // 冷启动时数据库首帧可能晚于首屏布局：此时继续用骨架，避免"空态 → 满列表"闪断
     val dataLoaded by viewModel.dataLoaded.collectAsState()
@@ -265,6 +266,17 @@ fun HomeScreen(
 
     val isDataLoading = startupLoading ||
         (allTransactions.isNotEmpty() && !homeData.isLoaded)
+    val bankGuideSeen by viewModel.bankGuideSeen.collectAsState()
+    var guideDismissed by remember { mutableStateOf(false) }
+    if (bankGuideSeen == false && !isDataLoading && !guideDismissed) {
+        AlertDialog(
+            onDismissRequest = { guideDismissed = true; viewModel.dismissBankGuide() },
+            title = { Text("新增银行卡记账") },
+            text = { Text("在资产管理中设置每张银行卡的名称、币种和当前余额。首页滑动切换银行卡，记账时选择支付账户即可联动本地余额。原币种卡仍显示本月结余，历史账单不会自动扣减新账户。") },
+            confirmButton = { TextButton(onClick = { guideDismissed = true; viewModel.dismissBankGuide(); onNavigateToAssetManagement() }) { Text("设置银行卡") } },
+            dismissButton = { TextButton(onClick = { guideDismissed = true; viewModel.dismissBankGuide() }) { Text("稍后设置") } },
+        )
+    }
     val maxTrendValue = remember(homeData.recentDays) { homeData.recentDays.maxOfOrNull { it.second } ?: 1.0 }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     // 共享 shimmer 进度：骨架块不再各自开无限动画
@@ -300,27 +312,36 @@ fun HomeScreen(
             item(key = "overview") {
                 if (isDataLoading) {
                     OverviewCardSkeleton()
-                } else if (multiCurrencyEnabled && allAssets.isNotEmpty()) {
-                    MultiCurrencyOverviewCards(
-                        allAssets = allAssets,
-                        currencySummaries = homeData.currencySummaries,
-                        displayCalendar = displayCalendar,
-                        onMonthClick = { showMonthPicker = true },
-                        enableAnimations = enableCardAnimations,
-                        translucent = bgFile != null && bgFile.exists()
-                    )
                 } else {
-                    SingleCurrencyOverviewCard(
-                        periodIncome = homeData.periodSummary.income,
-                        periodExpense = homeData.periodSummary.expense,
-                        monthlyBudget = monthlyBudget,
-                        displayCalendar = displayCalendar,
-                        defaultAsset = allAssets.firstOrNull { it.isDefault },
-                        onMonthClick = { showMonthPicker = true },
-                        enableAnimations = enableCardAnimations,
-                        customColorHex = homeCardColorHex,
-                        translucent = bgFile != null && bgFile.exists()
-                    )
+                    val translucent = bgFile != null && bgFile.exists()
+                    val currencyCards = if (multiCurrencyEnabled) allAssets.sortedByDescending { it.isDefault } else emptyList()
+                    val singleCard: @Composable () -> Unit = {
+                        SingleCurrencyOverviewCard(
+                            periodIncome = homeData.periodSummary.income,
+                            periodExpense = homeData.periodSummary.expense,
+                            monthlyBudget = monthlyBudget,
+                            displayCalendar = displayCalendar,
+                            defaultAsset = defaultAsset,
+                            onMonthClick = { showMonthPicker = true },
+                            enableAnimations = enableCardAnimations,
+                            customColorHex = homeCardColorHex,
+                            translucent = translucent,
+                        )
+                    }
+                    if (bankAccounts.isEmpty()) {
+                        if (currencyCards.isEmpty()) singleCard() else MultiCurrencyOverviewCards(
+                            allAssets, homeData.currencySummaries, displayCalendar,
+                            { showMonthPicker = true }, enableCardAnimations, translucent,
+                        )
+                    } else {
+                        BankCardStack(bankAccounts, currencyCards.map { it.code }.ifEmpty { listOf("") }, onNavigateToAssetManagement) { code ->
+                            val asset = currencyCards.firstOrNull { it.code == code }
+                            if (asset == null) singleCard() else MultiCurrencyOverviewCards(
+                                listOf(asset), homeData.currencySummaries, displayCalendar,
+                                { showMonthPicker = true }, enableCardAnimations, translucent, stackMode = true,
+                            )
+                        }
+                    }
                 }
             }
 

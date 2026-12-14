@@ -114,6 +114,9 @@ class ThemeManager(private val context: Context) {
     private val EXPENSE_COLOR_KEY = stringPreferencesKey("expense_color")
     private val RENQING_ENABLED_KEY = booleanPreferencesKey("renqing_enabled")
     private val MULTI_CURRENCY_ENABLED_KEY = booleanPreferencesKey("multi_currency_enabled")
+    private val BANK_GUIDE_SEEN_KEY = booleanPreferencesKey("bank_accounts_guide_seen_v1")
+    val bankGuideSeen = context.dataStore.data.map { it[BANK_GUIDE_SEEN_KEY] ?: false }
+    suspend fun markBankGuideSeen() { context.dataStore.edit { it[BANK_GUIDE_SEEN_KEY] = true } }
     private val MONTHLY_BUDGET_KEY = doublePreferencesKey("monthly_budget")
     private val CHECK_UPDATE_ENABLED_KEY = booleanPreferencesKey("check_update_enabled")
     private val UPDATE_PROXY_URL_KEY = stringPreferencesKey("update_proxy_url")

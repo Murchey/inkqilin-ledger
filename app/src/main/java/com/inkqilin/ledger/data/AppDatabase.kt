@@ -22,11 +22,13 @@ import com.inkqilin.ledger.data.migrations.RoomMigrations
         CycleBill::class,
         RecycledCycleBill::class,
         NotificationLog::class,
+        BankAccount::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun bankAccountDao(): BankAccountDao
     abstract fun transactionDao(): TransactionDao
     abstract fun categoryDao(): CategoryDao
     abstract fun renQingContactDao(): RenQingContactDao

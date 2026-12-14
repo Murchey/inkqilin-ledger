@@ -11,7 +11,12 @@ import kotlinx.coroutines.flow.Flow
 class AssetRepository(
     private val assetDao: UserAssetDao,
     private val flowDao: AssetFlowDao,
+    private val bankDao: com.inkqilin.ledger.data.BankAccountDao,
 ) {
+    fun bankBalances() = bankDao.balances()
+    suspend fun saveBankAccount(account: com.inkqilin.ledger.data.BankAccount, balance: Double) = bankDao.saveBalance(account, balance)
+    suspend fun deleteBankAccount(id: Long) = bankDao.deleteAccount(id)
+
     fun getAllAssets(): Flow<List<UserAsset>> = assetDao.getAllAssets()
     suspend fun getAssetById(id: Long): UserAsset? = assetDao.getAssetById(id)
     fun getAssetsByType(type: UserAssetType): Flow<List<UserAsset>> = assetDao.getAssetsByType(type)

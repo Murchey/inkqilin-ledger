@@ -6,9 +6,18 @@ import com.inkqilin.ledger.data.SearchSummary
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionDao
 import kotlinx.coroutines.flow.Flow
+import androidx.room.withTransaction
+import com.inkqilin.ledger.data.AppDatabase
 
 /** 账单读写入口。UI/ViewModel 不直接触达 Dao。 */
-class TransactionRepository(private val dao: TransactionDao) {
+class TransactionRepository(private val dao: TransactionDao, private val db: AppDatabase) {
+    suspend fun saveManual(transaction: Transaction, editing: Boolean) = db.withTransaction {
+        require(transaction.amount.isFinite() && transaction.amount > 0) { "账单金额无效" }
+        transaction.bankAccountId?.let { id ->
+            require(db.bankAccountDao().find(id)?.currency == transaction.currency) { "支付账户已不可用，请重新选择" }
+        }
+        if (editing) dao.updateTransaction(transaction) else dao.insertTransaction(transaction)
+    }
     fun getAllTransactions(): Flow<List<Transaction>> = dao.getAllTransactions()
     fun getTransactionsByCategory(category: String): Flow<List<Transaction>> =
         dao.getTransactionsByCategory(category)
@@ -17,7 +26,7 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun insertTransaction(transaction: Transaction) = dao.insertTransaction(transaction)
     suspend fun insertNotificationIfAbsent(transaction: Transaction): Boolean =
         dao.insertNotificationIfAbsent(transaction)
-    suspend fun updateTransaction(transaction: Transaction) = dao.updateTransaction(transaction)
+    suspend fun updateTransaction(transaction: Transaction) = saveManual(transaction, editing = true)
     suspend fun deleteTransaction(transaction: Transaction) = dao.deleteTransaction(transaction)
     fun getTotalIncome(): Flow<Double?> = dao.getTotalIncome()
     fun getTotalExpense(): Flow<Double?> = dao.getTotalExpense()

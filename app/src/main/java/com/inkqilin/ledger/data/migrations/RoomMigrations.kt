@@ -358,6 +358,14 @@ object RoomMigrations {
         }
     }
 
+    private val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS bank_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, bankName TEXT NOT NULL, lastFour TEXT NOT NULL, currency TEXT NOT NULL, openingBalance REAL NOT NULL)")
+            db.execSQL("ALTER TABLE transactions ADD COLUMN bankAccountId INTEGER DEFAULT NULL")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_bankAccountId ON transactions(bankAccountId)")
+        }
+    }
+
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_2_3,
         MIGRATION_3_4,
@@ -376,5 +384,6 @@ object RoomMigrations {
         MIGRATION_16_17,
         MIGRATION_17_18,
         MIGRATION_18_19,
+        MIGRATION_19_20,
     )
 }

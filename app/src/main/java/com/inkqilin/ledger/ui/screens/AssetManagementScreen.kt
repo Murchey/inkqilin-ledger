@@ -127,40 +127,17 @@ fun AssetManagementScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (allAssets.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "还没有资产记录",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
-                    Text(
-                        "点击右下角添加你的资产",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                    )
-                }
-            }
-        } else {
+        run {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize(),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                item(key = "bank_accounts") { BankAccountsSection(viewModel, currencyList) }
+                if (allAssets.isEmpty()) item { Text("还没有其他资产记录", modifier = Modifier.padding(horizontal = 16.dp)) }
                 // 总资产卡片（多币种分行汇总，不跨币种直接相加）
-                item {
+                if (allAssets.isNotEmpty()) item {
                     val symbolOf: (String) -> String = { code -> currencySymbolOf(code, currencyList) }
                     val totalsByCurrency = allAssets.groupBy { it.currency }
                         .mapValues { entry -> entry.value.sumOf { it.currentValue } }

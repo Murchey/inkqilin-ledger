@@ -55,6 +55,8 @@ fun EditTransactionDialog(
     onDismiss: () -> Unit,
     onConfirm: (Transaction) -> Unit
 ) {
+    val bankAccounts by viewModel.bankAccounts.collectAsState()
+    var bankAccountId by remember(transaction.id) { mutableStateOf(transaction.bankAccountId) }
     var amount by remember { mutableStateOf(transaction.amount.toString()) }
     var note by remember { mutableStateOf(transaction.note) }
     var type by remember { mutableStateOf(transaction.type) }
@@ -187,6 +189,9 @@ fun EditTransactionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (bankAccounts.isNotEmpty() || bankAccountId != null) {
+                    BankAccountPicker(bankAccounts, transaction.currency, bankAccountId, type == TransactionType.INCOME) { bankAccountId = it }
+                }
                 val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                 OutlinedCard(
                     onClick = { showDatePicker = true },
@@ -217,7 +222,8 @@ fun EditTransactionDialog(
                         note = note,
                         type = type,
                         category = category,
-                        date = date
+                        date = date,
+                        bankAccountId = bankAccountId
                     ))
                 }
             }

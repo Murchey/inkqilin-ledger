@@ -8,10 +8,10 @@ import com.inkqilin.ledger.data.AppDatabase
  * ViewModel / Service / Widget / Worker 均经此取仓库，避免散落直连 Dao。
  */
 class LedgerRepositories private constructor(db: AppDatabase) {
-    val transactions = TransactionRepository(db.transactionDao())
+    val transactions = TransactionRepository(db.transactionDao(), db)
     val categories = CategoryRepository(db.categoryDao())
     val currencyAssets = CurrencyAssetRepository(db.currencyAssetDao())
-    val assets = AssetRepository(db.userAssetDao(), db.assetFlowDao())
+    val assets = AssetRepository(db.userAssetDao(), db.assetFlowDao(), db.bankAccountDao())
     val album = AlbumRepository(db.albumPhotoDao())
     val keywordCategories = KeywordCategoryRepository(db.keywordCategoryDao())
     val cycleBills = CycleBillRepository(db.cycleBillDao(), db.notificationLogDao())

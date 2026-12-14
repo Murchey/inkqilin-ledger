@@ -17,6 +17,7 @@ enum class TransactionType {
         Index("currency"),
         Index("uuid"),
         Index("cycleBillId"),
+        Index("bankAccountId"),
     ]
 )
 data class Transaction(
@@ -29,5 +30,6 @@ data class Transaction(
     val type: TransactionType,
     val currency: String = "CNY",
     val uuid: String? = null,
-    val cycleBillId: Long? = null
+    val cycleBillId: Long? = null,
+    val bankAccountId: Long? = null
 )
