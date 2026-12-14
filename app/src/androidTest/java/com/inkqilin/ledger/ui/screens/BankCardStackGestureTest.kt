@@ -19,22 +19,44 @@ import org.junit.Test
 class BankCardStackGestureTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun showStack(total: Int) {
+    private var manageClicks = 0
+
+    private fun showStack(total: Int, fontScale: Float = 1f) {
         val accounts = (1 until total).map { id -> BankAccountBalance(
             BankAccount(id = id.toLong(), name = "Account " + id, bankName = "Test bank", openingBalance = 1000.0), 1000.0,
         ) }
         rule.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale)
+            ) {
             MaterialTheme {
                 LazyColumn(Modifier.fillMaxSize().testTag("home-list")) {
-                    item { BankCardStack(accounts, listOf("CNY"), {}) { DefaultCard() } }
+                    item { BankCardStack(accounts, listOf("CNY"), { manageClicks++ }) { DefaultCard() } }
                     items(30) { Text("Row " + it, Modifier.fillMaxWidth().height(64.dp)) }
                 }
+            }
             }
         }
     }
 
     @Composable private fun DefaultCard() {
         Box(Modifier.fillMaxWidth().height(230.dp).padding(24.dp)) { Text("Monthly balance") }
+    }
+
+    @Test fun exposedHeadersAndManageButtonStayInsideCardAtLargeFont() {
+        showStack(5, fontScale = 1.5f)
+        rule.onNodeWithTag("bank-stack-header-1", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("bank-stack-header-2", useUnmergedTree = true).assertIsDisplayed()
+        val card = rule.onNode(hasStateDescription("第 1 张，共 5 张"))
+        card.performTouchInput {
+            swipe(Offset(center.x, height * 0.8f), Offset(center.x, height * 0.2f), 400)
+        }
+        val button = rule.onNodeWithText("管理银行卡").assertIsDisplayed()
+        val bounds = rule.onNode(hasStateDescription("第 2 张，共 5 张")).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(bounds.contains(button.fetchSemanticsNode().boundsInRoot.bottomRight))
+        button.performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(1, manageClicks) }
     }
 
     @Test fun verticalDragTurnsBothWaysAndShortDragReturns() {

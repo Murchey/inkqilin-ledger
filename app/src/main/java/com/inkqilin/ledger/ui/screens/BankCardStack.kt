@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,7 +51,7 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
     DisposableEffect(current, cards) { onDispose { settleJob?.cancel() } }
     val backgroundLayers = bankStackBackgroundLayers(cards.size)
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val layerStep = 20.dp * fontScale
+    val layerStep = 44.dp * fontScale
     // 固定牌位高度；随系统字号调整，不随顶卡内容或拖动变化。
     val faceHeight = 220.dp + 112.dp * (fontScale - 1f)
     val shape = RoundedCornerShape(28.dp)
@@ -91,6 +94,8 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                 }
         ) {
             (backgroundLayers downTo 1).forEach { depth ->
+                val behind = neighbor(depth)
+                val account = accounts.firstOrNull { "bank:" + it.account.id == behind }
                 Box(
                     Modifier.matchParentSize()
                         .padding(horizontal = (16 + depth * 7).dp)
@@ -98,7 +103,27 @@ internal fun BankCardStack(accounts: List<BankAccountBalance>, currencyCodes: Li
                         .clip(shape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape),
-                )
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().height(layerStep).padding(horizontal = 18.dp)
+                            .testTag("bank-stack-header-" + depth).clearAndSetSemantics {},
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (account != null) {
+                            BankBrandIcon(bankBrandFor(account.account), Modifier.size(24.dp))
+                        } else {
+                            Icon(Icons.Default.CurrencyExchange, contentDescription = null, modifier = Modifier.size(24.dp))
+                        }
+                        Text(
+                            account?.account?.bankName?.ifBlank { account.account.name }
+                                ?: behind.removePrefix("currency:").ifBlank { "币种总览" },
+                            style = LiquidType.Caption,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             if (reveal) {
                 Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
@@ -124,6 +149,7 @@ private fun BankFace(active: BankAccountBalance, onManage: (() -> Unit)?) {
     LiquidCard(
         Modifier.fillMaxSize().padding(horizontal = LiquidSpace.PagePadding), material = LiquidMaterial.Hero, size = LiquidSize.Lg,
         isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        contentPadding = 16.dp,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -133,12 +159,12 @@ private fun BankFace(active: BankAccountBalance, onManage: (() -> Unit)?) {
             }
             Icon(Icons.Default.CreditCard, contentDescription = "银行卡", tint = palette.brand)
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
         Text(active.account.name, style = LiquidType.Caption, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Text(active.account.currency + " " + FormatMoney(active.balance), style = LiquidType.DisplayL.tabularNumbers(), maxLines = 1)
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (active.account.lastFour.isBlank()) "当前余额" else "•••• " + active.account.lastFour, style = LiquidType.Caption)
             if (onManage != null) TextButton(onClick = onManage) { Text("管理银行卡") }
         }
