@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 贡献指南（中文）
+    url: https://github.com/Murchey/inkqilin-ledger/blob/main/CONTRIBUTING.md
+    about: 先 Issue、后签名提交 PR；包含分支、测试与提交规范。
+  - name: Contributing guide (English)
+    url: https://github.com/Murchey/inkqilin-ledger/blob/main/CONTRIBUTING_EN.md
+    about: Issue-first workflow, signed commits, and pull request requirements.
+  - name: Gitee 仓库（镜像）
+    url: https://gitee.com/Murchey/inkqinlin-ledger
+    about: 代码镜像；Issue 反馈请使用 GitHub，Gitee 仓库当前未启用 Issue。
+  - name: 私密报告安全问题
+    url: https://github.com/Murchey/inkqilin-ledger/security/advisories/new
+    about: 请勿在公开 Issue 中发布可利用细节、密钥或真实隐私数据。

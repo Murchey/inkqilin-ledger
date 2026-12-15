@@ -1,0 +1,51 @@
+name: 使用咨询
+description: 配置、导入导出、备份恢复或使用方式上的问题（中文 / English 均可）
+title: "[Question] "
+labels:
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提问前请先阅读 [README.md](https://github.com/Murchey/inkqilin-ledger/blob/main/README.md) 和其中的使用说明，并搜索现有 Issue。
+        如果确认是可复现的异常，请改用 **Bug 反馈** 模板。
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue 和文档，仍未找到答案。
+          required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: 你的问题
+      description: 请说明你想完成什么、卡在哪一步，以及看到了什么结果。
+      placeholder: "例如：恢复加密备份时提示密码错误，但我确认密码没有输错。"
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已尝试的方法
+      description: 列出你已经检查或尝试过的步骤。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      placeholder: "例如 1.8.0"
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      placeholder: "例如 Redmi Note 11 / Android 14；鸿蒙卓易通请注明"
+  - type: input
+    id: switches
+    attributes:
+      label: 相关设置或功能开关
+      placeholder: "例如：多币种已开启；已启用通知自动记账；使用 COS 备份"
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图或补充信息
+      description: 请遮挡姓名、金额、账号、存储桶地址、API Key 等敏感信息。

@@ -1,0 +1,43 @@
+name: 文档修正
+description: 报告 README、贡献指南、注释或发布说明中的错漏与改进（中文 / English 均可）
+title: "[Docs] "
+labels:
+  - documentation
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你帮助完善文档。请指出具体文件和位置；如果是小的文字或链接修正，也欢迎直接说明修改建议。
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认这不是重复报告。
+          required: true
+  - type: input
+    id: location
+    attributes:
+      label: 文档位置
+      description: 文件名、章节或设置项名称。
+      placeholder: "例如 README.md 的「快速开始」；设置页的使用引导"
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: 问题或不清楚的地方
+      description: 现在的表述哪里不准确、过时或难以理解？
+      placeholder: "例如：README 中的 JDK 版本与构建要求不一致。"
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建议修改
+      description: 你希望改成什么？如果有依据（源码位置、实际行为），请一并说明。
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充材料
+      description: 可附上相关链接、截图或参考资料。
