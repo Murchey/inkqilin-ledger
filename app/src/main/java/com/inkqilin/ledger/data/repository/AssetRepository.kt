@@ -16,7 +16,8 @@ class AssetRepository(
     fun notificationRoutes() = bankDao.notificationRoutes()
     suspend fun setNotificationAccount(source: String, id: Long?) = bankDao.setNotificationAccount(source, id)
     fun bankBalances() = bankDao.balances()
-    suspend fun saveBankAccount(account: com.inkqilin.ledger.data.BankAccount, balance: Double) = bankDao.saveBalance(account, balance)
+    suspend fun saveBankAccount(account: com.inkqilin.ledger.data.BankAccount, balance: Double, balanceChanged: Boolean = true) =
+        bankDao.saveBalance(account, balance, balanceChanged)
     suspend fun deleteBankAccount(id: Long) = bankDao.deleteAccount(id)
 
     fun getAllAssets(): Flow<List<UserAsset>> = assetDao.getAllAssets()

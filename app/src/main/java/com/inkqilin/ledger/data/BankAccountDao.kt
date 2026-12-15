@@ -39,8 +39,16 @@ interface BankAccountDao {
     @Query("SELECT * FROM bank_accounts WHERE id = :id")
     suspend fun find(id: Long): BankAccount?
 
+    /**
+     * 保存银行卡。[balanceChanged] 为 false 表示用户只改了名称/银行/尾号：
+     * 此时保留 existing.openingBalance，不能用界面上的旧余额反推期初（会抹平期间新增的账单，
+     * 也会因界面两位小数四舍五入造成精度漂移）。真实修改余额时才重算期初。
+     */
     @androidx.room.Transaction
-    suspend fun saveBalance(account: BankAccount, currentBalance: Double) {
+    suspend fun saveBalance(account: BankAccount, currentBalance: Double) = saveBalance(account, currentBalance, true)
+
+    @androidx.room.Transaction
+    suspend fun saveBalance(account: BankAccount, currentBalance: Double, balanceChanged: Boolean) {
         require(currentBalance.isFinite())
         require(account.name.isNotBlank() && account.currency.isNotBlank())
         if (account.id == 0L) {
@@ -48,7 +56,12 @@ interface BankAccountDao {
         } else {
             val existing = checkNotNull(find(account.id)) { "银行卡已删除" }
             require(existing.currency == account.currency) { "已有账户的币种不能更改" }
-            update(account.copy(exportKey = existing.exportKey, openingBalance = currentBalance - netChange(account.id, account.currency)))
+            val openingBalance = if (balanceChanged) {
+                currentBalance - netChange(account.id, account.currency)
+            } else {
+                existing.openingBalance
+            }
+            update(account.copy(exportKey = existing.exportKey, openingBalance = openingBalance))
         }
     }
 

@@ -590,6 +590,8 @@ fun MainScreen(
     // 子页面可覆盖的 TopAppBar 状态
     val customTopBarTitle = remember { mutableStateOf<String?>(null) }
     val customBackAction = remember { mutableStateOf<(() -> Unit)?>(null) }
+    // 二级页保存/移除进行中时禁止顶栏返回，避免离开组合把 Room 写入协程一起取消。
+    val backBlocked = remember { mutableStateOf(false) }
     val cloudBackupOpenSettings = remember { mutableStateOf(false) }
     val albumFabTrigger = remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -658,7 +660,14 @@ fun MainScreen(
                             // 40dp 圆形底返回按钮（效果图 03/05 顶栏）
                             val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                             val palette = LiquidColors.of(dark)
-                            IconButton(onClick = { (customBackAction.value ?: { navController.popBackStack() })() }) {
+                            IconButton(
+                                onClick = {
+                                    if (!backBlocked.value) {
+                                        (customBackAction.value ?: { navController.popBackStack() })()
+                                    }
+                                },
+                                enabled = !backBlocked.value,
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
@@ -740,6 +749,7 @@ fun MainScreen(
                     cloudBackupOpenSettings = cloudBackupOpenSettings,
                     customTopBarTitle = customTopBarTitle,
                     customBackAction = customBackAction,
+                    backBlocked = backBlocked,
                 )
             }
             Box(

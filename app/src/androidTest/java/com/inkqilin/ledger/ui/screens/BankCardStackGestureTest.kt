@@ -44,6 +44,30 @@ class BankCardStackGestureTest {
         Box(Modifier.fillMaxWidth().height(230.dp).padding(24.dp)) { Text("Monthly balance") }
     }
 
+    @Test fun removingAccountDuringSettleResetsTheStack() {
+        val account = BankAccountBalance(
+            BankAccount(id = 1L, name = "Disposable card", bankName = "Test bank", openingBalance = 10.0), 10.0,
+        )
+        val accounts = androidx.compose.runtime.mutableStateOf(listOf(account))
+        rule.setContent {
+            MaterialTheme {
+                BankCardStack(accounts.value, listOf("CNY"), {}) { DefaultCard() }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasStateDescription("第 1 张，共 2 张")).performTouchInput {
+            swipe(Offset(center.x, height * 0.8f), Offset(center.x, height * 0.2f), 70)
+        }
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle { accounts.value = emptyList() }
+        rule.mainClock.advanceTimeBy(700)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("上下滑动 · 1 / 1").assertExists()
+        rule.onNodeWithText("Monthly balance").assertIsDisplayed()
+        rule.onNode(hasStateDescription("第 1 张，共 1 张")).performTouchInput { swipeUp() }
+        rule.onNodeWithText("上下滑动 · 1 / 1").assertExists()
+    }
+
     @Test fun exposedHeadersAndManageButtonStayInsideCardAtLargeFont() {
         showStack(5, fontScale = 1.5f)
         rule.onNodeWithTag("bank-stack-header-1", useUnmergedTree = true).assertIsDisplayed()
@@ -97,6 +121,60 @@ class BankCardStackGestureTest {
         org.junit.Assert.assertTrue("backStart=$backStart backFast=$backFast", kotlin.math.abs(backFast.center.y - backStart.center.y) > 1f)
         stack.performTouchInput { up() }
         rule.waitForIdle()
+    }
+
+    @Test fun newDragOwnsPositionWhilePreviousSettleWouldStillBeRunning() {
+        showStack(5)
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasStateDescription("第 1 张，共 5 张")).performTouchInput {
+            swipe(Offset(center.x, height * 0.8f), Offset(center.x, height * 0.2f), 70)
+        }
+        rule.mainClock.advanceTimeBy(80)
+        rule.onNode(hasStateDescription("第 1 张，共 5 张")).performTouchInput {
+            down(Offset(center.x, height * 0.8f))
+            moveBy(Offset(0f, -height * 0.15f), 30)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val current = rule.onNode(hasStateDescription("第 2 张，共 5 张"))
+        val top = rule.onNodeWithTag("bank-stack-card-0", useUnmergedTree = true)
+        val held = top.fetchSemanticsNode().boundsInRoot
+        rule.mainClock.advanceTimeBy(120)
+        val stillHeld = top.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(held, stillHeld)
+        current.performTouchInput { moveBy(Offset(0f, -40f), 16) }
+        rule.mainClock.advanceTimeByFrame()
+        val moved = top.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(-40f, moved.center.y - held.center.y, 2f)
+        current.performTouchInput { moveBy(Offset(0f, -height * 0.2f), 16); up() }
+        rule.mainClock.advanceTimeBy(700)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("上下滑动 · 3 / 5").assertExists()
+    }
+
+    @Test fun reverseDragCanTakeOverAnUnfinishedForwardTurn() {
+        showStack(5)
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasStateDescription("第 1 张，共 5 张")).performTouchInput {
+            swipe(Offset(center.x, height * 0.8f), Offset(center.x, height * 0.2f), 70)
+        }
+        rule.mainClock.advanceTimeBy(80)
+        rule.onNode(hasStateDescription("第 1 张，共 5 张")).performTouchInput {
+            down(Offset(center.x, height * 0.2f))
+            moveBy(Offset(0f, height * 0.25f), 30)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val current = rule.onNode(hasStateDescription("第 2 张，共 5 张"))
+        val top = rule.onNodeWithTag("bank-stack-card-1", useUnmergedTree = true)
+        val held = top.fetchSemanticsNode().boundsInRoot
+        rule.mainClock.advanceTimeBy(120)
+        org.junit.Assert.assertEquals(held, top.fetchSemanticsNode().boundsInRoot)
+        current.performTouchInput { moveBy(Offset(0f, 40f), 16) }
+        rule.mainClock.advanceTimeByFrame()
+        org.junit.Assert.assertEquals(40f, top.fetchSemanticsNode().boundsInRoot.center.y - held.center.y, 2f)
+        current.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(700)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("上下滑动 · 1 / 5").assertExists()
     }
 
     @Test fun consecutiveFastSwipesFinishBothTurns() {

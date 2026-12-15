@@ -66,6 +66,7 @@ internal fun MainNavGraph(
     cloudBackupOpenSettings: androidx.compose.runtime.MutableState<Boolean>,
     customTopBarTitle: androidx.compose.runtime.MutableState<String?>,
     customBackAction: androidx.compose.runtime.MutableState<(() -> Unit)?>,
+    backBlocked: androidx.compose.runtime.MutableState<Boolean>,
 ) {
     val scope = rememberCoroutineScope()
     val bottomItems by bottomItemsState
@@ -281,7 +282,12 @@ internal fun MainNavGraph(
                 arguments = listOf(navArgument("accountId") { type = NavType.LongType; defaultValue = 0L })
             ) { entry ->
                 val accountId = entry.arguments?.getLong("accountId")?.takeIf { it > 0L }
-                BankAccountEditScreen(viewModel, accountId, onDone = { navController.popBackStack() })
+                BankAccountEditScreen(
+                    viewModel = viewModel,
+                    accountId = accountId,
+                    onDone = { navController.popBackStack() },
+                    onBackBlockedChange = { backBlocked.value = it },
+                )
             }
             composable("ocr_batch_recognition") {
                 OcrBatchRecognitionScreen(

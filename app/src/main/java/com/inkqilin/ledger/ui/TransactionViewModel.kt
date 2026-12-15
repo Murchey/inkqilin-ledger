@@ -47,9 +47,13 @@ class TransactionViewModel(
     val notificationAccountRoutes = assets.notificationRoutes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     suspend fun setNotificationAccount(source: String, id: Long?) = assets.setNotificationAccount(source, id)
     suspend fun ledgerExportSnapshot(range: LongRange?) = transactionDao.exportSnapshot(range)
+    private val _bankAccountsLoaded = MutableStateFlow(false)
+    val bankAccountsLoaded: StateFlow<Boolean> = _bankAccountsLoaded.asStateFlow()
     val bankAccounts = assets.bankBalances().distinctUntilChanged()
+        .onEach { _bankAccountsLoaded.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    suspend fun saveBankAccount(account: BankAccount, balance: Double) = assets.saveBankAccount(account, balance)
+    suspend fun saveBankAccount(account: BankAccount, balance: Double, balanceChanged: Boolean = true) =
+        assets.saveBankAccount(account, balance, balanceChanged)
     suspend fun deleteBankAccount(id: Long) = assets.deleteBankAccount(id)
     suspend fun saveManualTransaction(transaction: Transaction, editing: Boolean) {
         val tx = if (!editing && transaction.uuid == null) transaction.copy(uuid = java.util.UUID.randomUUID().toString()) else transaction
@@ -85,7 +89,10 @@ class TransactionViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), false
     )
 
+    private val _currencyAssetsLoaded = MutableStateFlow(false)
+    val currencyAssetsLoaded: StateFlow<Boolean> = _currencyAssetsLoaded.asStateFlow()
     val allAssets: StateFlow<List<CurrencyAsset>> = currencyAssetDao.getAllAssets()
+        .onEach { _currencyAssetsLoaded.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isAlbumInteracting = MutableStateFlow(false)
