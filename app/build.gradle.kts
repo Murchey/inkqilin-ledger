@@ -21,7 +21,7 @@ android {
             require(value.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+([.-][A-Za-z0-9.-]+)?"))) {
                 "appVersionName must use a version such as 1.7.3 or 1.7.3-beta.1"
             }
-        } ?: "1.7.2"
+        } ?: "1.7.3-beta.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
