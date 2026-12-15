@@ -41,6 +41,14 @@ import com.inkqilin.ledger.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
 
+internal val transactionEntryTypes = listOf(
+    TransactionType.EXPENSE to "支出",
+    TransactionType.INCOME to "收入",
+    TransactionType.REPAYMENT to "还款",
+)
+
+internal val creditRepaymentCategory = Category(name = "信用卡还款", icon = "💳", type = TransactionType.REPAYMENT)
+
 @Suppress("AssignedValueIsNeverRead")
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -54,7 +62,11 @@ fun AddTransactionScreen(
 ) {
     var amount by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.amount?.toString() ?: "") }
     var note by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.note ?: "") }
-    var category by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.category ?: initialCategory) }
+    var category by remember(existingTransaction?.id) {
+        mutableStateOf(existingTransaction?.category ?: initialCategory.ifBlank {
+            if (initialType == TransactionType.REPAYMENT) creditRepaymentCategory.name else ""
+        })
+    }
     var type by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.type ?: initialType) }
     var date by remember(existingTransaction?.id) { mutableLongStateOf(existingTransaction?.date ?: System.currentTimeMillis()) }
     var syncToRenQing by remember { mutableStateOf(false) }
@@ -67,7 +79,9 @@ fun AddTransactionScreen(
     var saveError by remember { mutableStateOf<String?>(null) }
 
     val allCategories by viewModel.allCategories.collectAsState(initial = emptyList())
-    val categories = allCategories.filter { it.type == type }
+    val isRepayment = type == TransactionType.REPAYMENT
+    val categories = if (isRepayment) listOf(creditRepaymentCategory) else allCategories.filter { it.type == type }
+    val canRepay = bankAccounts.any { it.account.id == accountId && it.account.type == BankAccountType.CREDIT && it.account.currency == selectedCurrency }
     val renQingEnabled by renQingViewModel.renQingEnabled.collectAsState()
     val allContacts by renQingViewModel.allContacts.collectAsState()
     val multiCurrencyEnabled by viewModel.multiCurrencyEnabled.collectAsState()
@@ -161,14 +175,30 @@ fun AddTransactionScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (t, label) ->
+                        transactionEntryTypes.forEach { (t, label) ->
                             val selected = type == t
                             // 收支色沿用用户在设置里自定义的颜色（viewModel.incomeColor / expenseColor），不用 palette 固定色
-                            val accentColor = if (t == TransactionType.EXPENSE) expenseColor else incomeColor
+                            val accentColor = when (t) {
+                                TransactionType.EXPENSE -> expenseColor
+                                TransactionType.INCOME -> incomeColor
+                                TransactionType.REPAYMENT -> palette.brand
+                            }
                             Box(
                                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                                     .background(if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent)
-                                    .clickable { type = t; category = "" }.padding(vertical = 10.dp),
+                                    .clickable {
+                                        if (type != t) {
+                                            type = t
+                                            category = if (t == TransactionType.REPAYMENT) creditRepaymentCategory.name else ""
+                                            if (t == TransactionType.REPAYMENT) {
+                                                val selectedCredit = bankAccounts.firstOrNull {
+                                                    it.account.id == accountId && it.account.type == BankAccountType.CREDIT
+                                                }
+                                                accountId = selectedCredit?.account?.id
+                                                selectedCredit?.let { selectedCurrency = it.account.currency }
+                                            }
+                                        }
+                                    }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -234,11 +264,17 @@ fun AddTransactionScreen(
                 }
             }
 
-            if (bankAccounts.isNotEmpty() || accountId != null) item(key = "payment_account") {
+            if (bankAccounts.isNotEmpty() || accountId != null || isRepayment) item(key = "payment_account") {
                 BankAccountPicker(
                     bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME,
                     Modifier.padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp),
-                ) { accountId = it }
+                    repayment = isRepayment,
+                ) { id ->
+                    accountId = id
+                    if (isRepayment) bankAccounts.firstOrNull { it.account.id == id }?.let {
+                        selectedCurrency = it.account.currency
+                    }
+                }
             }
 
             // 日期字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 AssistChip
@@ -272,7 +308,7 @@ fun AddTransactionScreen(
                 }
             }
 
-            if (multiCurrencyEnabled && allAssets.size > 1) {
+            if (!isRepayment && (multiCurrencyEnabled || selectedCurrency != "CNY") && allAssets.size > 1) {
                 item {
                     Spacer(modifier = Modifier.height(12.dp))
                     // 币种字段行：LiquidCard(Sm) 内的 Row + 原 FilterChip 列表
@@ -418,7 +454,7 @@ fun AddTransactionScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    TextButton(onClick = { showAddCategoryDialog = true }) {
+                    if (!isRepayment) TextButton(onClick = { showAddCategoryDialog = true }) {
                         Text("+ 新增", style = LiquidType.Chip, color = palette.brand)
                     }
                 }
@@ -438,7 +474,7 @@ fun AddTransactionScreen(
                 }
             }
 
-            if (renQingEnabled) {
+            if (renQingEnabled && !isRepayment) {
                 item {
                     Spacer(modifier = Modifier.height(12.dp))
                     // 人情字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 Checkbox
@@ -526,7 +562,7 @@ fun AddTransactionScreen(
                 val saveShape = remember { RoundedCornerShape(26.dp) }
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding)) }
                 Button(
-                    enabled = !saving,
+                    enabled = !saving && (!isRepayment || canRepay),
                     onClick = {
                         val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
                         if (amountDouble > 0 && category.isNotEmpty()) {
@@ -545,7 +581,7 @@ fun AddTransactionScreen(
                                     if (note.isNotBlank()) {
                                         viewModel.addRecentNote(note)
                                     }
-                                    if (syncToRenQing && existingTransaction == null) {
+                                    if (!isRepayment && syncToRenQing && existingTransaction == null) {
                                         renQingViewModel.addRenQingEventFromTransaction(
                                             amountDouble, type, category, note, date,
                                             contactId = selectedContact?.id ?: 0,

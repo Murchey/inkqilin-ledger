@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import com.inkqilin.ledger.data.AssetFlow
 import com.inkqilin.ledger.data.BankAccountBalance
+import com.inkqilin.ledger.data.BankAccountType
+import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.Category
 import com.inkqilin.ledger.data.UserAsset
 import androidx.room.withTransaction
@@ -33,8 +35,12 @@ class TransactionRepository(private val dao: TransactionDao, private val db: App
 
     suspend fun saveManual(transaction: Transaction, editing: Boolean) = db.withTransaction {
         require(transaction.amount.isFinite() && transaction.amount > 0) { "账单金额无效" }
-        transaction.bankAccountId?.let { id ->
-            require(db.bankAccountDao().find(id)?.currency == transaction.currency) { "支付账户已不可用，请重新选择" }
+        val account = transaction.bankAccountId?.let { id -> db.bankAccountDao().find(id) }
+        if (transaction.bankAccountId != null) {
+            require(account?.currency == transaction.currency) { "关联账户已不可用，请重新选择" }
+        }
+        if (transaction.type == TransactionType.REPAYMENT) {
+            require(account?.type == BankAccountType.CREDIT) { "请选择要还款的信用卡" }
         }
         if (editing) dao.updateTransaction(transaction) else dao.insertTransaction(transaction)
     }
@@ -52,8 +58,11 @@ class TransactionRepository(private val dao: TransactionDao, private val db: App
         val banks = db.bankAccountDao()
         val existing = banks.findByExportKey(account.exportKey) ?: return banks.insert(account.copy(id = 0))
         require(existing.currency == account.currency) { "账户币种冲突" }
-        if (existing.exportKey in setOf("wallet-wechat-v1", "wallet-alipay-v1") && existing.openingBalance == 0.0 && banks.transactionCount(existing.id) == 0) {
-            banks.update(existing.copy(openingBalance = account.openingBalance))
+        val resolved = if (existing.type == BankAccountType.DEBIT && account.type == BankAccountType.CREDIT) {
+            existing.copy(type = BankAccountType.CREDIT).also { banks.update(it) }
+        } else existing
+        if (resolved.exportKey in setOf("wallet-wechat-v1", "wallet-alipay-v1") && resolved.openingBalance == 0.0 && banks.transactionCount(resolved.id) == 0) {
+            banks.update(resolved.copy(openingBalance = account.openingBalance))
         }
         return existing.id
     }

@@ -62,7 +62,7 @@ class BackupCompatibilityTest {
             }
             file.writeBytes(CloudBackupManager.prepareRestoreDatabase(context, file.readBytes(), null))
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                assertEquals(21, db.version)
+                assertEquals(22, db.version)
                 db.rawQuery("SELECT id, amount, note, currency FROM transactions", null).use { c ->
                     assertTrue(c.moveToFirst())
                     assertEquals(42L, c.getLong(0))

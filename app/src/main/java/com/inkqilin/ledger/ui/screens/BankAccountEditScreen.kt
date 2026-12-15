@@ -1,6 +1,7 @@
 package com.inkqilin.ledger.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -8,13 +9,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.inkqilin.ledger.data.BankAccount
 import com.inkqilin.ledger.data.BankAccountBalance
+import com.inkqilin.ledger.data.BankAccountType
 import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.ui.TransactionViewModel
 import com.inkqilin.ledger.ui.component.LiquidCard
@@ -152,6 +158,7 @@ internal fun BankAccountEditor(
 ) {
     var name by rememberSaveable { mutableStateOf(original?.account?.name.orEmpty()) }
     var bank by rememberSaveable { mutableStateOf(original?.account?.bankName.orEmpty()) }
+    var accountType by rememberSaveable { mutableStateOf(original?.account?.type ?: BankAccountType.DEBIT) }
     var lastFour by rememberSaveable { mutableStateOf(original?.account?.lastFour.orEmpty()) }
     var currency by rememberSaveable {
         mutableStateOf(original?.account?.currency ?: currencies.firstOrNull { it.isDefault }?.code ?: "CNY")
@@ -159,13 +166,19 @@ internal fun BankAccountEditor(
     var balance by rememberSaveable {
         mutableStateOf(original?.balance?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP).toPlainString() }.orEmpty())
     }
-    // 只有用户真正改过余额才按输入值重算期初；只改名/银行/尾号时保留原 exact 余额和 openingBalance。
+    // 只有用户真正改过余额才按输入值重算期初；只改名/银行/尾号/类型时保留原 exact 余额和 openingBalance。
     var balanceEdited by rememberSaveable { mutableStateOf(false) }
+    // 余额键盘使用草稿值：只有按“完成”或点遮罩提交出有效金额时才写回余额，取消/非法输入不影响原值。
+    var showBalanceKeypad by remember { mutableStateOf(false) }
+    var balanceDraft by remember { mutableStateOf("") }
+    var balanceDraftDirty by remember { mutableStateOf(false) }
     var currencyMenu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val parsed = balance.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
     val canSave = !busy && name.isNotBlank() && parsed != null && (lastFour.isEmpty() || lastFour.length == 4)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val currencySymbol = currencies.firstOrNull { it.code == currency }?.symbol
+        ?: if (currency == "CNY") "¥" else currency
 
     // 移除失败时 outer busy 会从 true 落回 false，此时收起确认框并展示错误。
     LaunchedEffect(busy) { if (!busy) deleting = false }
@@ -179,6 +192,21 @@ internal fun BankAccountEditor(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth().testTag("bank-account-name"),
                     label = { Text("账户名称") }, singleLine = true)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("卡片类型", style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    BankAccountType.entries.forEach { option ->
+                        FilterChip(
+                            selected = accountType == option,
+                            onClick = { accountType = option },
+                            label = { Text(bankAccountTypeLabel(option)) },
+                            modifier = Modifier.testTag("bank-account-type-" + option.name.lowercase()),
+                        )
+                    }
+                }
                 BankNameField(bank, { bank = it })
                 OutlinedTextField(lastFour, { lastFour = it.filter { c -> c in '0'..'9' }.take(4) }, Modifier.fillMaxWidth(),
                     label = { Text("卡片尾号（选填）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
@@ -192,16 +220,55 @@ internal fun BankAccountEditor(
                         }
                     }
                 }
-                OutlinedTextField(
-                    balance,
-                    { balance = it.take(24); balanceEdited = true },
-                    Modifier.fillMaxWidth().testTag("bank-account-balance"),
-                    label = { Text("当前余额") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                )
-                Text("只需填写账户名称和余额，无需提供完整卡号或密码。", style = LiquidType.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 余额只用应用内金额键盘：只读输入框 + 覆盖点击层，避免拉起系统输入法，也允许负数。
+                Box(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = balance,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("当前余额") },
+                        placeholder = { Text("点击用金额键盘输入") },
+                        prefix = { Text(currencySymbol + " ") },
+                        singleLine = true,
+                    )
+                    Box(
+                        Modifier.matchParentSize().zIndex(1f)
+                            .testTag("bank-account-balance")
+                            .semantics { contentDescription = "当前余额 $balance，点击输入" }
+                            .clickable(enabled = !busy) {
+                                balanceDraft = balance
+                                balanceDraftDirty = false
+                                showBalanceKeypad = true
+                            }
+                    )
+                }
+                if (showBalanceKeypad) {
+                    AmountKeypad(
+                        value = balanceDraft,
+                        onValueChange = {
+                            balanceDraft = it
+                            balanceDraftDirty = true
+                        },
+                        onEvaluate = {
+                            // 未改动就不回写，避免“打开键盘直接完成”把展示用的两位小数写回、破坏 metadata-only 精度。
+                            if (balanceDraftDirty) {
+                                amountKeypadResult(balanceDraft, allowNegative = true)?.let { result ->
+                                    val formatted = AmountExpressionEvaluator.formatForField(result)
+                                    if (formatted != balance) {
+                                        balance = formatted
+                                        balanceEdited = true
+                                    }
+                                }
+                            }
+                        },
+                        onDismiss = { showBalanceKeypad = false },
+                        allowNegative = true,
+                        currencySymbol = currencySymbol,
+                    )
+                }
+                Text("余额支持负数（信用卡欠款可填负值）。只需填写账户名称和余额，无需提供完整卡号或密码。",
+                    style = LiquidType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -210,13 +277,14 @@ internal fun BankAccountEditor(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             onClick = {
                 val account = BankAccount(
-                    original?.account?.id ?: 0,
-                    name.trim(),
-                    bank.trim(),
-                    lastFour,
-                    currency,
-                    0.0,
+                    id = original?.account?.id ?: 0,
+                    name = name.trim(),
+                    bankName = bank.trim(),
+                    lastFour = lastFour,
+                    currency = currency,
+                    openingBalance = 0.0,
                     exportKey = original?.account?.exportKey ?: java.util.UUID.randomUUID().toString(),
+                    type = accountType,
                 )
                 val balanceChanged = original == null || balanceEdited
                 val balanceToSave = if (balanceChanged) checkNotNull(parsed) else original!!.balance
@@ -241,4 +309,9 @@ internal fun BankAccountEditor(
             onDelete(original.account.id)
         }) { Text("移除") } },
     )
+}
+
+internal fun bankAccountTypeLabel(type: BankAccountType): String = when (type) {
+    BankAccountType.DEBIT -> "储蓄卡"
+    BankAccountType.CREDIT -> "信用卡"
 }

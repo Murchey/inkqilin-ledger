@@ -376,6 +376,12 @@ object RoomMigrations {
         }
     }
 
+    private val MIGRATION_21_22 = object : Migration(21, 22) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE bank_accounts ADD COLUMN type TEXT NOT NULL DEFAULT 'DEBIT'")
+        }
+    }
+
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_2_3,
         MIGRATION_3_4,
@@ -396,5 +402,6 @@ object RoomMigrations {
         MIGRATION_18_19,
         MIGRATION_19_20,
         MIGRATION_20_21,
+        MIGRATION_21_22,
     )
 }

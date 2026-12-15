@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.inkqilin.ledger.data.AssetFlow
 import com.inkqilin.ledger.data.Transaction
-import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
 import java.io.BufferedWriter
 import java.io.OutputStreamWriter
@@ -53,7 +52,6 @@ object CsvExporter {
 
                     // 按日期倒序，一次排序
                     val sorted = if (txCount > 1) transactions.sortedByDescending { it.date } else transactions
-                    val typeIncome = TransactionType.INCOME
                     // 缓存 StringBuilder，减少分配
                     val sb = StringBuilder(128)
                     val step = (txCount / 50).coerceAtLeast(1)
@@ -62,7 +60,7 @@ object CsvExporter {
                         val tx = sorted[i]
                         sb.setLength(0)
                         sb.append(dateTimeFormat.format(Date(tx.date))).append(',')
-                        sb.append(if (tx.type == typeIncome) "收入" else "支出").append(',')
+                        sb.append(transactionTypeLabel(tx.type)).append(',')
                         sb.append(csvField(tx.category)).append(',')
                         // 金额固定两位，避免科学计数
                         sb.append(tx.amount.toString()).append(',')
@@ -126,7 +124,7 @@ object CsvExporter {
                     if (categories.isNotEmpty()) {
                         w.newLine(); w.write("名称,类型,图标,颜色,排序"); w.newLine()
                         categories.forEach { category ->
-                            w.write(listOf(category.name, if (category.type == TransactionType.INCOME) "收入" else "支出", category.icon, category.color, category.sortOrder.toString()).joinToString(",", transform = ::csvField))
+                            w.write(listOf(category.name, transactionTypeLabel(category.type), category.icon, category.color, category.sortOrder.toString()).joinToString(",", transform = ::csvField))
                             w.newLine()
                         }
                     }

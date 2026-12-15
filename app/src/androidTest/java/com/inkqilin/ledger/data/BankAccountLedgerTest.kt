@@ -12,6 +12,39 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class BankAccountLedgerTest {
+    @Test fun creditRepaymentsReduceDebtAndRemainOutsideIncomeExpenseTotals() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            val bank = db.bankAccountDao()
+            val repository = TransactionRepository(db.transactionDao(), db)
+            val creditId = bank.insert(BankAccount(name = "花呗", bankName = "", openingBalance = -500.0, type = BankAccountType.CREDIT))
+            val debitId = bank.insert(BankAccount(name = "储蓄卡", bankName = "", openingBalance = 800.0))
+            fun repayment(accountId: Long?) = Transaction(
+                amount = 100.0, category = "信用卡还款", note = "test", date = 1735689600000,
+                type = TransactionType.REPAYMENT, bankAccountId = accountId,
+            )
+            suspend fun balance() = bank.balances().first().single { it.account.id == creditId }.balance
+            repository.saveManual(repayment(creditId), false)
+            assertEquals(-400.0, balance(), 0.0)
+            assertEquals(0.0, db.transactionDao().getTotalIncome().first() ?: 0.0, 0.0)
+            assertEquals(0.0, db.transactionDao().getTotalExpense().first() ?: 0.0, 0.0)
+            val saved = db.transactionDao().getAllTransactions().first().single()
+            repository.saveManual(saved.copy(amount = 200.0), true)
+            assertEquals(-300.0, balance(), 0.0)
+            bank.saveBalance(checkNotNull(bank.find(creditId)), -600.0)
+            assertEquals(-600.0, balance(), 0.0)
+            repository.deleteTransaction(saved)
+            assertEquals(-800.0, balance(), 0.0)
+            for (invalidId in listOf(null, debitId, Long.MAX_VALUE)) {
+                try {
+                    repository.saveManual(repayment(invalidId), false)
+                    fail("Repayment must require an existing credit account")
+                } catch (_: IllegalArgumentException) { }
+            }
+            assertTrue(db.transactionDao().getAllTransactions().first().isEmpty())
+        } finally { db.close() }
+    }
+
     @Test fun transactionsAndBalanceCorrectionsStayConsistent() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
         try {

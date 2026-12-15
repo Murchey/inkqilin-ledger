@@ -185,10 +185,13 @@ fun TransactionItem(
         SimpleDateFormat("MM月dd日", locale).format(Date(transaction.date))
     }
     val amountText = resolvedAmountText ?: remember(transaction.amount, locale) { String.format(locale, "%.2f", transaction.amount) }
-    val icon = resolvedCategoryIcon ?: viewModel.allCategories.collectAsState().value.firstOrNull {
-        it.name == transaction.category && it.type == transaction.type
-    }?.icon ?: "📋"
-    val isIncome = transaction.type == TransactionType.INCOME
+    val icon = resolvedCategoryIcon ?: if (transaction.type == TransactionType.REPAYMENT) {
+        creditRepaymentCategory.icon
+    } else {
+        viewModel.allCategories.collectAsState().value.firstOrNull {
+            it.name == transaction.category && it.type == transaction.type
+        }?.icon ?: "📋"
+    }
     val currencySymbol = resolvedCurrencySymbol ?: viewModel.allAssets.collectAsState().value.firstOrNull {
         it.code == transaction.currency
     }?.symbol ?: "¥"
@@ -201,6 +204,13 @@ fun TransactionItem(
     // 透明度低的场景由上层 SwipeableTransactionItem 的底衬透出背景图。
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = LiquidColors.of(isDark)
+    // 还款不计入收支，但作为信用卡余额回补以「+」和品牌色单独呈现，避免被看成收入或支出
+    val amountStyle = transactionAmountStyle(
+        type = transaction.type,
+        incomeColor = incomeColor,
+        expenseColor = expenseColor,
+        repaymentColor = palette.brand
+    )
 
     LiquidCard(
         modifier = Modifier
@@ -230,11 +240,24 @@ fun TransactionItem(
             }
             Spacer(modifier = Modifier.width(LiquidSpace.CardGap))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transaction.category,
-                    style = LiquidType.ListTitle,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = transaction.category,
+                        style = LiquidType.ListTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (transaction.type == TransactionType.REPAYMENT) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "还款",
+                            style = LiquidType.Micro,
+                            color = palette.brand,
+                            modifier = Modifier
+                                .background(palette.brand.copy(alpha = 0.14f), RoundedCornerShape(LiquidRadius.Xs))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
                 if (transaction.note.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -247,9 +270,9 @@ fun TransactionItem(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "${if (isIncome) "+" else "-"}${currencySymbol}${amountText}",
+                    text = "${amountStyle.sign}${currencySymbol}${amountText}",
                     style = LiquidType.CardTitle.tabularNumbers(),
-                    color = if (isIncome) incomeColor else expenseColor
+                    color = amountStyle.color
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -260,4 +283,18 @@ fun TransactionItem(
             }
         }
     }
+}
+
+/** 账单行的金额符号与颜色：还款用「+」和独立品牌色，与普通收入/支出区分。 */
+internal data class TransactionAmountStyle(val sign: String, val color: Color)
+
+internal fun transactionAmountStyle(
+    type: TransactionType,
+    incomeColor: Color,
+    expenseColor: Color,
+    repaymentColor: Color,
+): TransactionAmountStyle = when (type) {
+    TransactionType.INCOME -> TransactionAmountStyle("+", incomeColor)
+    TransactionType.EXPENSE -> TransactionAmountStyle("-", expenseColor)
+    TransactionType.REPAYMENT -> TransactionAmountStyle("+", repaymentColor)
 }

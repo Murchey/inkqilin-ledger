@@ -36,7 +36,7 @@ internal enum class BankBrand(val title: String, @DrawableRes val logo: Int, var
     NINGBO("宁波银行", R.drawable.bank_logo_ningbo, "宁波", "BONB"),
     JIANGSU("江苏银行", R.drawable.bank_logo_jiangsu, "江苏", "BOJS"),
     SHANGHAI("上海银行", R.drawable.bank_logo_shanghai, "上海", "BOS"),
-    ALIPAY("支付宝", R.drawable.bank_logo_alipay, "支付宝余额", "Alipay"),
+    ALIPAY("支付宝", R.drawable.bank_logo_alipay, "支付宝余额", "Alipay", "花呗"),
     WECHAT("微信", R.drawable.bank_logo_wechat, "微信支付", "微信余额", "微信零钱", "WeChat Pay", "WeChat"),
     ;
 
@@ -47,13 +47,17 @@ private fun normalizeBankName(value: String): String =
     value.filterNot(Char::isWhitespace).lowercase(Locale.ROOT)
 
 internal fun bankBrandFor(account: BankAccount): BankBrand? {
+    val name = normalizeBankName(account.name)
+    // 花呗 is an Alipay product, so the account name wins even when the issuer was filled in as another bank.
+    if (HUABEI_MARK in name) return BankBrand.ALIPAY
     val issuer = normalizeBankName(account.bankName)
     val exactMatch = BankBrand.entries.firstOrNull { issuer in it.searchTerms }
     if (exactMatch != null || issuer.isNotEmpty()) return exactMatch
     // Older wallets may have a recognizable account name but no issuer field.
-    val name = normalizeBankName(account.name)
     return BankBrand.entries.firstOrNull { name in it.searchTerms }
 }
+
+private const val HUABEI_MARK = "花呗"
 
 internal fun bankBrandSuggestions(query: String): List<BankBrand> {
     val key = normalizeBankName(query)

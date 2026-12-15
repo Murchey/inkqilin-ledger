@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BankAccountDao {
-    @Query("SELECT b.*, b.openingBalance + COALESCE(SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END), 0) AS balance FROM bank_accounts b LEFT JOIN transactions t ON t.bankAccountId = b.id AND t.currency = b.currency GROUP BY b.id ORDER BY b.id")
+    @Query("SELECT b.*, b.openingBalance + COALESCE(SUM(CASE WHEN t.type = 'EXPENSE' THEN -t.amount ELSE t.amount END), 0) AS balance FROM bank_accounts b LEFT JOIN transactions t ON t.bankAccountId = b.id AND t.currency = b.currency GROUP BY b.id ORDER BY b.id")
     fun balances(): Flow<List<BankAccountBalance>>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE bankAccountId = :id")
@@ -33,7 +33,7 @@ interface BankAccountDao {
     @Insert suspend fun insert(account: BankAccount): Long
     @Update suspend fun update(account: BankAccount)
 
-    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0) FROM transactions WHERE bankAccountId = :id AND currency = :currency")
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN -amount ELSE amount END), 0) FROM transactions WHERE bankAccountId = :id AND currency = :currency")
     suspend fun netChange(id: Long, currency: String): Double
 
     @Query("SELECT * FROM bank_accounts WHERE id = :id")

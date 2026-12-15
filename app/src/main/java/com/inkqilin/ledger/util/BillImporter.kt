@@ -132,11 +132,7 @@ object BillImporter {
             val amountStr = layout.value(fields, layout.amount).trim()
                 .replace("¥", "").replace("￥", "").replace(",", "").trim()
 
-            val type = when (typeStr) {
-                "支出" -> TransactionType.EXPENSE
-                "收入" -> TransactionType.INCOME
-                else -> continue
-            }
+            val type = parseTransactionType(typeStr) ?: continue
 
             val amount = amountStr.toDoubleOrNull() ?: continue
             if (amount <= 0) continue
@@ -241,11 +237,7 @@ object BillImporter {
             if (name.startsWith("─────")) { section = 2; continue }
             when (section) {
                 0 -> {
-                    val type = when (field(1).trim()) {
-                        "收入" -> TransactionType.INCOME
-                        "支出" -> TransactionType.EXPENSE
-                        else -> continue
-                    }
+                    val type = parseTransactionType(field(1)) ?: continue
                     val amount = number(3)?.takeIf { it > 0 } ?: continue
                     val timestamp = field(8).toLongOrNull()?.let(::Date) ?: date(name) ?: continue
                     bills.add(ParsedBill(timestamp, amount, field(2).trim().ifBlank { "其他" }, field(5), type,
@@ -258,7 +250,7 @@ object BillImporter {
                     field(7).toLongOrNull() ?: date(field(4))?.time ?: continue, field(5), field(6).trim().ifBlank { null }, field(8).trim().ifBlank { null }))
                 3 -> decodeBankAccount(name)?.let(banks::add)
                 4 -> {
-                    val type = when (field(1)) { "收入" -> TransactionType.INCOME; "支出" -> TransactionType.EXPENSE; else -> continue }
+                    val type = parseTransactionType(field(1)) ?: continue
                     categories.add(com.inkqilin.ledger.data.Category(name = name, type = type, icon = field(2).ifBlank { "📋" }, color = field(3).ifBlank { "#715CFF" }, sortOrder = field(4).toDoubleOrNull()?.toInt() ?: 0))
                 }
             }
@@ -322,11 +314,7 @@ object BillImporter {
                 val typeStr = row.getCell(4)?.toString()?.trim() ?: ""
                 val amountStr = row.getCell(5)?.toString()?.trim()?.replace("¥", "")?.replace("￥", "")?.replace(",", "") ?: ""
 
-                val type = when (typeStr) {
-                    "支出" -> TransactionType.EXPENSE
-                    "收入" -> TransactionType.INCOME
-                    else -> continue
-                }
+                val type = parseTransactionType(typeStr) ?: continue
 
                 val amount = amountStr.toDoubleOrNull() ?: continue
                 if (amount <= 0) continue
@@ -371,11 +359,7 @@ object BillImporter {
                 val note = row.getCell(5)?.toString()?.trim() ?: ""
                 val uuid = row.getCell(6)?.toString()?.trim()?.takeIf { it.isNotBlank() }
 
-                val type = when (typeStr) {
-                    "收入" -> TransactionType.INCOME
-                    "支出" -> TransactionType.EXPENSE
-                    else -> continue
-                }
+                val type = parseTransactionType(typeStr) ?: continue
 
                 val amount = amountStr.toDoubleOrNull() ?: continue
                 if (amount <= 0) continue

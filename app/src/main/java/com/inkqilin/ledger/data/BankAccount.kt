@@ -1,7 +1,10 @@
 package com.inkqilin.ledger.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+
+enum class BankAccountType { DEBIT, CREDIT }
 
 @Entity(tableName = "bank_accounts", indices = [androidx.room.Index(value = ["exportKey"], unique = true)])
 data class BankAccount(
@@ -11,7 +14,8 @@ data class BankAccount(
     val lastFour: String = "",
     val currency: String = "CNY",
     val openingBalance: Double,
-    @androidx.room.ColumnInfo(defaultValue = "''") val exportKey: String = java.util.UUID.randomUUID().toString(),
+    @ColumnInfo(defaultValue = "''") val exportKey: String = java.util.UUID.randomUUID().toString(),
+    @ColumnInfo(defaultValue = "'DEBIT'") val type: BankAccountType = BankAccountType.DEBIT,
 )
 
 data class BankAccountBalance(

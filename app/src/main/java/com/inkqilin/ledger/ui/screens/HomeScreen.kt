@@ -577,7 +577,8 @@ fun HomeScreen(
                                     cardOpacity = homeTxCardOpacity,
                                     resolvedDateText = homeData.transactionText[transaction.id]?.date,
                                     resolvedAmountText = homeData.transactionText[transaction.id]?.amount,
-                                    resolvedCategoryIcon = categoryIcons[transaction.category to transaction.type] ?: "📋",
+                                    resolvedCategoryIcon = categoryIcons[transaction.category to transaction.type]
+                                        ?: if (transaction.type == TransactionType.REPAYMENT) creditRepaymentCategory.icon else "📋",
                                     resolvedCurrencySymbol = currencySymbols[transaction.currency] ?: "¥",
                                     resolvedIncomeColor = incomeColor,
                                     resolvedExpenseColor = expenseColor

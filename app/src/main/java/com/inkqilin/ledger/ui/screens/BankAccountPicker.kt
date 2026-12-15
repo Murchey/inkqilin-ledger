@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.inkqilin.ledger.data.BankAccountBalance
+import com.inkqilin.ledger.data.BankAccountType
 import com.inkqilin.ledger.ui.component.LiquidCard
 import com.inkqilin.ledger.ui.component.LiquidSize
 import com.inkqilin.ledger.ui.theme.*
@@ -23,15 +24,17 @@ import com.inkqilin.ledger.util.FormatMoney
 @Composable
 internal fun BankAccountPicker(
     accounts: List<BankAccountBalance>, currency: String, selectedId: Long?, isIncome: Boolean,
-    modifier: Modifier = Modifier, onSelect: (Long?) -> Unit,
+    modifier: Modifier = Modifier, repayment: Boolean = false, onSelect: (Long?) -> Unit,
 ) {
-    val available = remember(accounts, currency) { accounts.filter { it.account.currency == currency } }
+    val available = remember(accounts, currency, repayment) {
+        accounts.filter { if (repayment) it.account.type == BankAccountType.CREDIT else it.account.currency == currency }
+    }
     var expanded by remember { mutableStateOf(false) }
     val selected = available.firstOrNull { it.account.id == selectedId }
     val scheme = MaterialTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
     val brand = LiquidColors.of(isDark).brand
-    val title = if (isIncome) "收款账户" else "支付账户"
+    val title = if (repayment) "还款信用卡" else if (isIncome) "收款账户" else "支付账户"
     val shape = RoundedCornerShape(LiquidRadius.Sm)
     Box(modifier.fillMaxWidth()) {
         LiquidCard(
@@ -55,7 +58,7 @@ internal fun BankAccountPicker(
                         when {
                             selected != null -> bankAccountName(selected)
                             selectedId != null -> "账户不匹配，请重新选择"
-                            else -> "点击选择银行卡"
+                            else -> if (repayment) "点击选择信用卡" else "点击选择银行卡"
                         },
                         style = LiquidType.Body,
                         color = if (selectedId != null && selected == null) scheme.error else brand,
@@ -65,8 +68,8 @@ internal fun BankAccountPicker(
                     Text(
                         when {
                             selected != null -> "余额 " + bankAccountAmount(selected)
-                            available.isEmpty() -> "暂无同币种银行卡 · 不影响记账"
-                            else -> "当前不关联银行卡"
+                            available.isEmpty() -> if (repayment) "请先在资产管理中添加信用卡" else "暂无同币种银行卡 · 不影响记账"
+                            else -> if (repayment) "还款后增加信用卡余额" else "当前不关联银行卡"
                         },
                         style = LiquidType.Caption,
                         color = scheme.onSurfaceVariant,
@@ -77,7 +80,7 @@ internal fun BankAccountPicker(
             }
         }
         DropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem(text = { Text("不关联银行卡") }, onClick = { onSelect(null); expanded = false })
+            if (!repayment) DropdownMenuItem(text = { Text("不关联银行卡") }, onClick = { onSelect(null); expanded = false })
             available.forEach { account ->
                 DropdownMenuItem(
                     text = {
@@ -90,7 +93,11 @@ internal fun BankAccountPicker(
                     onClick = { onSelect(account.account.id); expanded = false },
                 )
             }
-            if (available.isEmpty()) DropdownMenuItem(text = { Text("没有匹配的 " + currency + " 账户") }, onClick = {}, enabled = false)
+            if (available.isEmpty()) DropdownMenuItem(
+                text = { Text(if (repayment) "暂无信用卡" else "没有匹配的 $currency 账户") },
+                onClick = {},
+                enabled = false,
+            )
         }
     }
 }

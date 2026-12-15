@@ -60,10 +60,10 @@ class WalletUpgradeTest {
             file.writeBytes(CloudBackupManager.prepareRestoreDatabase(context, file.readBytes(), null))
             file.writeBytes(CloudBackupManager.prepareRestoreDatabase(context, file.readBytes(), null))
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                assertEquals(21, db.version)
+                assertEquals(22, db.version)
                 db.rawQuery("SELECT COUNT(*) FROM bank_accounts", null).use { c -> assertTrue(c.moveToFirst()); assertEquals(3, c.getInt(0)) }
-                db.rawQuery("SELECT openingBalance,exportKey FROM bank_accounts WHERE id=71", null).use { c ->
-                    assertTrue(c.moveToFirst()); assertEquals(1234.5,c.getDouble(0),0.0); assertTrue(c.getString(1).isNotBlank())
+                db.rawQuery("SELECT openingBalance,exportKey,type FROM bank_accounts WHERE id=71", null).use { c ->
+                    assertTrue(c.moveToFirst()); assertEquals(1234.5,c.getDouble(0),0.0); assertTrue(c.getString(1).isNotBlank()); assertEquals("DEBIT", c.getString(2))
                 }
                 db.rawQuery("SELECT bankAccountId FROM transactions WHERE id=91", null).use { c -> assertTrue(c.moveToFirst()); assertEquals(71,c.getInt(0)) }
             }

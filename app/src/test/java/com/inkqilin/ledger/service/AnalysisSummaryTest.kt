@@ -36,6 +36,19 @@ class AnalysisSummaryTest {
         assertTrue(prompt, prompt.contains("2"))
     }
 
+    @Test fun repaymentIsSeparateFromIncomeExpenseAndCount() {
+        val rows = listOf(
+            Transaction(amount = 10.0, category = "餐饮", note = "", date = epoch("2026-12-10"), type = TransactionType.EXPENSE),
+            Transaction(amount = 20.0, category = "工资", note = "", date = epoch("2026-12-10"), type = TransactionType.INCOME),
+            Transaction(amount = 500.0, category = "信用卡还款", note = "", date = epoch("2026-12-10"), type = TransactionType.REPAYMENT),
+        )
+        val prompt = buildAnalysisPrompt(rows, AiDataRange.THIS_MONTH_AND_LAST, 1, epoch("2026-12-14"), zone)
+        assertTrue(prompt, prompt.contains("\"income\":20"))
+        assertTrue(prompt, prompt.contains("\"expense\":10"))
+        assertTrue(prompt, prompt.contains("\"count\":2"))
+        assertTrue(prompt, prompt.contains("\"repayment\":500"))
+    }
+
     @Test fun rejectsEmptyCurrentPeriod() {
         try { buildAnalysisPrompt(emptyList(), AiDataRange.TODAY_AND_YESTERDAY, 1, epoch("2026-02-10"), zone); fail("expected no data") }
         catch (_: IllegalArgumentException) { }

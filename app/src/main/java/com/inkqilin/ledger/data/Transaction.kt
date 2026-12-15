@@ -5,7 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class TransactionType {
-    EXPENSE, INCOME
+    EXPENSE, INCOME, REPAYMENT
 }
 
 @Entity(

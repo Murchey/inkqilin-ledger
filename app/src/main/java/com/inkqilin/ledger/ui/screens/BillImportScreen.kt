@@ -543,7 +543,7 @@ private fun BillItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (bill.type == TransactionType.EXPENSE) "-${bill.amount}" else "+${bill.amount}",
-                        color = if (bill.type == TransactionType.EXPENSE) palette.expense else palette.income,
+                        color = transactionAmountStyle(bill.type, palette.income, palette.expense, palette.brand).color,
                         style = LiquidType.BarTitle.tabularNumbers()
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -615,7 +615,7 @@ private fun BillItemCard(
         var editCategory by remember { mutableStateOf(bill.category) }
         var editNote by remember { mutableStateOf(bill.note) }
         var editType by remember { mutableStateOf(bill.type) }
-        val categories = (existingCategories + listOf("餐饮", "交通", "购物", "娱乐", "居住", "医疗", "教育", "人情", "投资", "收入", "其他")).distinct()
+        val categories = (existingCategories + listOf("餐饮", "交通", "购物", "娱乐", "居住", "医疗", "教育", "人情", "投资", "收入", "信用卡还款", "其他")).distinct()
 
         // 弹窗内的视觉：输入框方角（LiquidRadius.Xs）+ 品牌焦点色；分类/类型选择按钮一律方形，不用 CircleShape。
         val dialogPalette = LiquidColors.of(MaterialTheme.colorScheme.background.luminance() < 0.5f)
@@ -647,20 +647,15 @@ private fun BillItemCard(
                         )
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = editType == TransactionType.EXPENSE,
-                            onClick = { editType = TransactionType.EXPENSE },
-                            label = { Text("支出", style = LiquidType.Chip) },
-                            shape = xsShape,
-                            colors = choiceChipColors
-                        )
-                        FilterChip(
-                            selected = editType == TransactionType.INCOME,
-                            onClick = { editType = TransactionType.INCOME },
-                            label = { Text("收入", style = LiquidType.Chip) },
-                            shape = xsShape,
-                            colors = choiceChipColors
-                        )
+                        transactionEntryTypes.forEach { (entryType, label) ->
+                            FilterChip(
+                                selected = editType == entryType,
+                                onClick = { editType = entryType },
+                                label = { Text(label, style = LiquidType.Chip) },
+                                shape = xsShape,
+                                colors = choiceChipColors,
+                            )
+                        }
                     }
                     Text("分类", style = LiquidType.Caption, color = dialogScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

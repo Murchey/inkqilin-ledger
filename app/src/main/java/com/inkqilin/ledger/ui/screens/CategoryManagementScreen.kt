@@ -405,7 +405,8 @@ fun CategoryEditDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TransactionType.entries.forEach { t ->
+                    // 分类管理只维护普通收支两类；信用卡还款使用内置分类，不在此编辑
+                    listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { t ->
                         FilterChip(
                             selected = type == t,
                             onClick = { type = t },

@@ -135,9 +135,15 @@ fun AssetManagementScreen(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                item(key = "bank_accounts") { BankAccountsSection(viewModel, onEditBankAccount) }
-                if (allAssets.isEmpty()) item { Text("还没有其他资产记录", modifier = Modifier.padding(horizontal = 16.dp)) }
-                // 总资产卡片（多币种分行汇总，不跨币种直接相加）
+                item(key = "bank_accounts") {
+                    BankAccountsSection(
+                        viewModel = viewModel,
+                        onEdit = onEditBankAccount,
+                        currencies = currencyList,
+                    )
+                }
+                if (allAssets.isEmpty()) item { Text("还没有非余额资产记录", modifier = Modifier.padding(horizontal = 16.dp)) }
+                // 非余额资产卡片（仅统计非银行卡的资产；多币种分行汇总，不跨币种直接相加）
                 if (allAssets.isNotEmpty()) item {
                     val symbolOf: (String) -> String = { code -> currencySymbolOf(code, currencyList) }
                     val totalsByCurrency = allAssets.groupBy { it.currency }
@@ -180,7 +186,7 @@ fun AssetManagementScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                if (totalsByCurrency.size > 1) "总资产 · 分币种" else "总资产",
+                                if (totalsByCurrency.size > 1) "非余额资产 · 分币种" else "非余额资产",
                                 style = LiquidType.Caption,
                                 color = scheme.onSurfaceVariant
                             )

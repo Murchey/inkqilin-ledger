@@ -260,6 +260,8 @@ internal fun BuildPeriodSummary(
         when (transaction.type) {
             TransactionType.INCOME -> income += transaction.amount
             TransactionType.EXPENSE -> expense += transaction.amount
+            // 还款只是信用卡余额回补，不计入普通收入/支出
+            TransactionType.REPAYMENT -> Unit
         }
     }
     return PeriodSummary(transactions = transactions, income = income, expense = expense)
@@ -335,6 +337,7 @@ internal fun BuildDayTransactionGroups(
                 when (transaction.type) {
                     TransactionType.INCOME -> income += transaction.amount
                     TransactionType.EXPENSE -> expense += transaction.amount
+                    TransactionType.REPAYMENT -> Unit
                 }
             }
             DayTransactionGroup(
@@ -351,10 +354,13 @@ internal fun BuildCurrencySummaries(
 ): Map<String, CurrencyPeriodSummary> {
     val summaries = linkedMapOf<String, CurrencyPeriodSummary>()
     transactions.forEach { transaction ->
+        // 还款不计入任何币种的普通收支合计，也不单独生成币种汇总
+        if (transaction.type == TransactionType.REPAYMENT) return@forEach
         val current = summaries[transaction.currency] ?: CurrencyPeriodSummary()
         val updated = when (transaction.type) {
             TransactionType.INCOME -> current.copy(income = current.income + transaction.amount)
             TransactionType.EXPENSE -> current.copy(expense = current.expense + transaction.amount)
+            TransactionType.REPAYMENT -> current
         }
         summaries[transaction.currency] = updated
     }

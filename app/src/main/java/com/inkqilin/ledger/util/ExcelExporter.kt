@@ -112,7 +112,7 @@ object ExcelExporter {
             val row = sheet1.createRow(index + 2)
             // 避免 apply/重复 style 赋值带来的额外开销
             row.createCell(0).setCellValue(dateFormat.format(Date(tx.date)))
-            row.createCell(1).setCellValue(if (tx.type == com.inkqilin.ledger.data.TransactionType.INCOME) "收入" else "支出")
+            row.createCell(1).setCellValue(transactionTypeLabel(tx.type))
             row.createCell(2).setCellValue(tx.category)
             row.createCell(3).setCellValue(tx.amount)
             row.createCell(4).setCellValue(tx.currency)
@@ -264,7 +264,7 @@ object ExcelExporter {
                 val row = sheet3.createRow(index + 2)
                 row.createCell(0).setCellValue(cat.name)
                 row.createCell(1).apply {
-                    setCellValue(if (cat.type == com.inkqilin.ledger.data.TransactionType.INCOME) "收入" else "支出")
+                    setCellValue(transactionTypeLabel(cat.type))
                     cellStyle = centerStyle
                 }
                 row.createCell(2).setCellValue(cat.icon)
@@ -303,7 +303,7 @@ object ExcelExporter {
                     alignment = HorizontalAlignment.CENTER
                 }
 
-                val headers = arrayOf("日期", "类型 (收入/支出)", "分类", "金额", "币种", "备注", "UUID")
+                val headers = arrayOf("日期", "类型 (收入/支出/还款)", "分类", "金额", "币种", "备注", "UUID")
                 val headerRow = sheet.createRow(0)
                 headers.forEachIndexed { i, h ->
                     val cell = headerRow.createCell(i)

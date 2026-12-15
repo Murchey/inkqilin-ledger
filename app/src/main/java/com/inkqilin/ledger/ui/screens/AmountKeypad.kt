@@ -101,16 +101,19 @@ object AmountExpressionEvaluator {
         return (if (negative) "-" else "") + grouped + fracPart
     }
 
-    /** 金额输入展示保留用户输入的小数位，整数不自动补小数。 */
+    /** 金额输入展示保留用户输入的小数位，整数不自动补小数；支持带负号的字面金额。 */
     fun formatInputDisplay(expression: String): String {
         if (expression.isBlank()) return "0"
-        if (expression.matches(Regex("[0-9]+(?:\\.[0-9]*)?"))) {
-            val parts = expression.split('.', limit = 2)
+        if (expression.matches(Regex("-?[0-9]+(?:\\.[0-9]*)?"))) {
+            val negative = expression.startsWith("-")
+            val parts = expression.removePrefix("-").split('.', limit = 2)
             val integer = parts[0].trimStart('0').ifEmpty { "0" }
             val grouped = integer.reversed().chunked(3).joinToString(",").reversed()
-            return grouped + if (parts.size == 2) "." + parts[1] else ""
+            val sign = if (negative) "-" else ""
+            return sign + grouped + if (parts.size == 2) "." + parts[1] else ""
         }
-        val result = evaluate(expression)?.takeIf { it >= 0 } ?: return expression
+        // 表达式结果（包括负数）照常格式化；是否允许负数由金额键盘的 allowNegative 决定。
+        val result = evaluate(expression) ?: return expression
         return formatDisplay(result).removeSuffix(".00")
     }
 
@@ -238,6 +241,15 @@ object AmountExpressionEvaluator {
     }
 }
 
+/**
+ * 金额键盘的取值规则：默认沿用“金额不能为负”；银行卡余额等场景传 allowNegative = true 后接受负数。
+ * 空白、非法表达式以及（未允许负数时的）负结果都视为无效。
+ */
+internal fun amountKeypadResult(expression: String, allowNegative: Boolean = false): Double? {
+    val result = AmountExpressionEvaluator.evaluate(expression) ?: return null
+    return if (allowNegative || result >= 0) result else null
+}
+
 private enum class KeyKind { DIGIT, OPERATOR, ACTION, CONFIRM }
 
 private data class KeypadKey(
@@ -283,7 +295,9 @@ fun AmountKeypad(
     onValueChange: (String) -> Unit,
     onEvaluate: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    allowNegative: Boolean = false,
+    currencySymbol: String = "¥",
 ) {
     var visible by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
@@ -304,10 +318,7 @@ fun AmountKeypad(
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
-    fun tryEvaluate(): Double? {
-        val result = AmountExpressionEvaluator.evaluate(value) ?: return null
-        return if (result >= 0) result else null
-    }
+    fun tryEvaluate(): Double? = amountKeypadResult(value, allowNegative)
 
     fun commitAndClose() {
         tap()
@@ -382,6 +393,8 @@ fun AmountKeypad(
                 ) {
                     AmountKeypadHeader(
                         expression = value,
+                        allowNegative = allowNegative,
+                        currencySymbol = currencySymbol,
                         onDismiss = { softDismiss() }
                     )
                     if (showError) {
@@ -412,9 +425,17 @@ fun AmountKeypad(
 @Composable
 private fun AmountKeypadHeader(
     expression: String,
+    allowNegative: Boolean,
+    currencySymbol: String,
     onDismiss: () -> Unit
 ) {
-    val preview = AmountExpressionEvaluator.evaluate(expression.ifBlank { "0" })
+    val preview = amountKeypadResult(expression.ifBlank { "0" }, allowNegative)
+    val amountText = if (preview != null) {
+        val valueText = AmountExpressionEvaluator.formatInputDisplay(expression)
+        if (valueText.startsWith("-")) "-$currencySymbol${valueText.drop(1)}" else "$currencySymbol$valueText"
+    } else {
+        "—"
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -430,15 +451,11 @@ private fun AmountKeypadHeader(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            // 金额：DisplayL 等宽数字
+            // 金额：DisplayL 等宽数字（负号放在币种符号前）
             Text(
-                text = if (preview != null && preview >= 0) {
-                    "¥${AmountExpressionEvaluator.formatInputDisplay(expression)}"
-                } else {
-                    "—"
-                },
+                text = amountText,
                 style = LiquidType.DisplayL.tabularNumbers(),
-                color = if (preview != null && preview >= 0) {
+                color = if (preview != null) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant

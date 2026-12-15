@@ -40,7 +40,7 @@ fun CategoryTransactionsScreen(
     unlinkedOnly: Boolean = false,
     onEditTransaction: (Transaction) -> Unit = {}
 ) {
-    val transactionType = if (type == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE
+    val transactionType = runCatching { TransactionType.valueOf(type) }.getOrDefault(TransactionType.EXPENSE)
     val transactions by viewModel.getTransactionsByCategory(categoryName).collectAsState(initial = emptyList())
     val bankAccounts by viewModel.bankAccounts.collectAsState()
     val dataLoaded by viewModel.dataLoaded.collectAsState()

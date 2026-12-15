@@ -81,6 +81,100 @@ class LedgerTransferRoundTripTest {
         assertEquals("old-id", legacy.uuid)
     }
 
+    @Test fun creditCardRepaymentRoundTripKeepsCardTypeLinksAndOpeningBalance() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (excel in listOf(false, true)) {
+            val file = File.createTempFile("credit-repayment", if (excel) ".xlsx" else ".csv", context.cacheDir)
+            val source = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+            var target: AppDatabase? = null
+            try {
+                val sourceRepo = TransactionRepository(source.transactionDao(), source)
+                // 信用账户带符号余额：消费减少（更负），还款增加（接近 0），期初欠款 500。
+                val creditId = source.bankAccountDao().insert(
+                    BankAccount(name = "花呗", bankName = "支付宝", openingBalance = -500.0,
+                        exportKey = "credit-roundtrip", type = BankAccountType.CREDIT)
+                )
+                source.categoryDao().insertCategory(Category(name = "信用卡还款", icon = "💳", type = TransactionType.REPAYMENT))
+                val repaymentDate = 1_735_689_600_000L
+                sourceRepo.saveManual(Transaction(amount = 100.0, category = "信用卡还款", note = "还上期账单",
+                    date = repaymentDate, type = TransactionType.REPAYMENT, currency = "CNY",
+                    uuid = "repayment-roundtrip", bankAccountId = creditId), false)
+                sourceRepo.saveManual(Transaction(amount = 200.0, category = "购物", note = "信用卡消费",
+                    date = repaymentDate - 1_000, type = TransactionType.EXPENSE, currency = "CNY",
+                    uuid = "purchase-roundtrip", bankAccountId = creditId), false)
+
+                assertEquals(-600.0, sourceRepo.exportSnapshot(null).bankAccounts.single().balance, 0.0001)
+                val snapshot = sourceRepo.exportSnapshot(null)
+                val uri = Uri.fromFile(file)
+                assertTrue(
+                    if (excel) ExcelExporter.exportToUri(context, uri, snapshot.transactions, snapshot.assets,
+                        snapshot.flows, snapshot.categories, snapshot.bankAccounts)
+                    else CsvExporter.exportTransactionsCsv(context, uri, snapshot.transactions, snapshot.assets,
+                        snapshot.flows, snapshot.bankAccounts, snapshot.categories)
+                )
+                if (!excel) assertTrue("导出的类型列应使用「还款」文案", file.readText().contains(",还款,"))
+
+                val parsed = BillImporter.parseAppFull(context, uri)
+                val repayment = parsed.bills.single { it.uuid == "repayment-roundtrip" }
+                assertEquals(TransactionType.REPAYMENT, repayment.type)
+                assertEquals("信用卡还款", repayment.category)
+                assertEquals(TransactionType.EXPENSE, parsed.bills.single { it.uuid == "purchase-roundtrip" }.type)
+                assertEquals(TransactionType.REPAYMENT, parsed.categories.single { it.name == "信用卡还款" }.type)
+                assertEquals(BankAccountType.CREDIT, parsed.bankAccounts.single().type)
+                assertEquals("credit-roundtrip", parsed.bankAccounts.single().exportKey)
+                // 导出时反推期初：-600 = 期初 - 200 + 100 → 期初 -500；若把还款当支出会得到 -300。
+                assertEquals(-500.0, parsed.bankAccounts.single().openingBalance, 0.0001)
+                assertEquals("credit-roundtrip", repayment.bankAccount?.exportKey)
+
+                // 模拟新设备导入：账户类型、还款类型与账单关联都应落库，余额与源设备一致。
+                val importedDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+                target = importedDb
+                val targetRepo = TransactionRepository(importedDb.transactionDao(), importedDb)
+                parsed.bankAccounts.forEach { targetRepo.importBankAccount(it) }
+                parsed.categories.forEach { importedDb.categoryDao().insertCategory(it.copy(id = 0)) }
+                parsed.bills.forEach { bill ->
+                    assertTrue(targetRepo.importTransfer(
+                        Transaction(amount = bill.amount, category = bill.category, note = bill.note,
+                            date = bill.date.time, type = bill.type, currency = bill.currency, uuid = bill.uuid),
+                        bill.bankAccount
+                    ))
+                }
+                val balanceRow = importedDb.bankAccountDao().balances().first().single()
+                assertEquals(BankAccountType.CREDIT, balanceRow.account.type)
+                assertEquals(-600.0, balanceRow.balance, 0.0001)
+                val imported = importedDb.transactionDao().getAllTransactions().first()
+                assertEquals(2, imported.size)
+                assertTrue(imported.all { it.bankAccountId == balanceRow.account.id })
+                assertEquals(TransactionType.REPAYMENT, imported.single { it.uuid == "repayment-roundtrip" }.type)
+                assertEquals("信用卡还款", imported.single { it.uuid == "repayment-roundtrip" }.category)
+            } finally {
+                target?.close()
+                source.close()
+                file.delete()
+            }
+        }
+    }
+
+    @Test fun legacyBankPayloadWithoutTypeDefaultsToDebitAndLegacyLabelsStillLoad() {
+        val legacyJson = """{"key":"legacy-card","name":"旧卡","bank":"旧银行","lastFour":"1234","currency":"CNY","openingBalance":10.0}"""
+        fun quoted(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+        val csv = listOf(
+            "日期,类型,分类,金额,币种,备注,UUID,支付账户,时间戳",
+            "2020-01-02 03:04,支出,其他,5.25,USD,legacy,old-expense,${quoted(legacyJson)},",
+            "2020-01-02 03:05,收入,工资,100.5,CNY,legacy,old-income,${quoted(legacyJson)},",
+            "",
+            "银行卡资料",
+            quoted(legacyJson),
+        ).joinToString("\n")
+        val parsed = BillImporter.parseAppStream(csv.byteInputStream().buffered())
+        assertEquals(2, parsed.bills.size)
+        assertEquals(setOf(TransactionType.EXPENSE, TransactionType.INCOME), parsed.bills.map { it.type }.toSet())
+        assertEquals("legacy-card", parsed.bankAccounts.single().exportKey)
+        // 旧文件没有 type：默认储蓄卡，不能因缺字段丢账户。
+        assertEquals(BankAccountType.DEBIT, parsed.bankAccounts.single().type)
+        assertTrue(parsed.bills.all { it.bankAccount?.type == BankAccountType.DEBIT })
+    }
+
     @Test fun partialRangeExportRetainsBalanceAndEmptyWalletCanReceiveIt() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).build()
         try {

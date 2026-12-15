@@ -33,6 +33,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import com.inkqilin.ledger.data.BankAccountType
 import com.inkqilin.ledger.data.CurrencyAsset
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
@@ -75,7 +76,8 @@ fun EditTransactionDialog(
     val allCategories by viewModel.allCategories.collectAsState(initial = emptyList())
     val allAssets by viewModel.allAssets.collectAsState()
     val currencySymbol = allAssets.firstOrNull { it.code == transaction.currency }?.symbol ?: "¥"
-    val categories = allCategories.filter { it.type == type }
+    val isRepayment = type == TransactionType.REPAYMENT
+    val categories = if (isRepayment) listOf(creditRepaymentCategory) else allCategories.filter { it.type == type }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = date)
@@ -106,28 +108,20 @@ fun EditTransactionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = type == TransactionType.EXPENSE,
-                        onClick = { 
-                            type = TransactionType.EXPENSE
-                            if (category !in allCategories.filter { it.type == TransactionType.EXPENSE }.map { it.name }) {
-                                category = allCategories.firstOrNull { it.type == TransactionType.EXPENSE }?.name ?: ""
-                            }
-                        },
-                        label = { Text("支出") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = type == TransactionType.INCOME,
-                        onClick = { 
-                            type = TransactionType.INCOME
-                            if (category !in allCategories.filter { it.type == TransactionType.INCOME }.map { it.name }) {
-                                category = allCategories.firstOrNull { it.type == TransactionType.INCOME }?.name ?: ""
-                            }
-                        },
-                        label = { Text("收入") },
-                        modifier = Modifier.weight(1f)
-                    )
+                    transactionEntryTypes.forEach { (entryType, label) ->
+                        FilterChip(
+                            selected = type == entryType,
+                            onClick = {
+                                if (type != entryType) {
+                                    type = entryType
+                                    category = if (entryType == TransactionType.REPAYMENT) creditRepaymentCategory.name
+                                        else allCategories.firstOrNull { it.type == entryType }?.name.orEmpty()
+                                }
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
                 Text("账单分类", style = MaterialTheme.typography.labelMedium)
@@ -189,8 +183,12 @@ fun EditTransactionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (bankAccounts.isNotEmpty() || bankAccountId != null) {
-                    BankAccountPicker(bankAccounts, transaction.currency, bankAccountId, type == TransactionType.INCOME) { bankAccountId = it }
+                if (bankAccounts.isNotEmpty() || bankAccountId != null || isRepayment) {
+                    BankAccountPicker(
+                        bankAccounts.filter { it.account.currency == transaction.currency },
+                        transaction.currency, bankAccountId, type == TransactionType.INCOME,
+                        repayment = isRepayment,
+                    ) { bankAccountId = it }
                 }
                 val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                 OutlinedCard(
@@ -216,7 +214,11 @@ fun EditTransactionDialog(
             AppleDialogButton("取消", AppleDialogButtonStyle.CANCEL, onDismiss),
             AppleDialogButton("确认修改", AppleDialogButtonStyle.DEFAULT) {
                 val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
-                if (amountDouble > 0 && category.isNotEmpty()) {
+                val validAccount = !isRepayment || bankAccounts.any {
+                    it.account.id == bankAccountId && it.account.type == BankAccountType.CREDIT &&
+                        it.account.currency == transaction.currency
+                }
+                if (amountDouble > 0 && category.isNotEmpty() && validAccount) {
                     onConfirm(transaction.copy(
                         amount = amountDouble,
                         note = note,
