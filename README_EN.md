@@ -38,7 +38,7 @@ The project is **local-first**: there is no account system, ad SDK, or analytics
 
 GitHub release assets include `InkQilin-ledgerV<version>.apk` and `SHA256SUMS`. **Android 8.0 (API 26)** or later is required.
 
-> **Signing note**: the current release workflow builds a **debug APK** with the public debug key in this repository and keeps the `application-debuggable` flag. Because the key is public, anyone can produce an APK with the same signature. Trust the Release source and `SHA256SUMS`, not the signature alone. See [RELEASING.md](.github/RELEASING.md) for details.
+> **Signing note**: the release workflow supports **release** (default; non-debuggable) and **debug** (keeps the `application-debuggable` flag) build types, both signed with the public debug key in this repository. Because the key is public, anyone can produce an APK with the same signature. Trust the Release source and `SHA256SUMS`, not the signature alone. See [RELEASING.md](.github/RELEASING.md) for details.
 >
 > If a different-signed build is already installed, export or back up your data before switching. Android requires uninstalling a differently signed package, and uninstalling removes app data.
 
@@ -165,17 +165,24 @@ cd inkqilin-ledger
 # Debug APK
 ./gradlew assembleDebug
 
+# Release APK (signed with the public debug key)
+./gradlew assembleRelease
+
 # Install on a connected device
 ./gradlew installDebug
 ~~~
 
-On Windows, use `.\gradlew.bat` instead of `./gradlew`. You can also open the project in Android Studio and click **Run**, or run `build_debug_apk.bat` to place a versioned APK under `dist/`.
+On Windows, use `.\gradlew.bat` instead of `./gradlew`. You can also open the project in Android Studio and click **Run**, or use the local build scripts:
+
+- `build_debug_apk.bat`: builds a debug APK under `dist/`;
+- `build_release_apk.bat [versionName] [versionCode]`: builds a release APK under `dist/release/`, signed with the public debug key. `versionName` and `versionCode` default to the values in `app/build.gradle.kts`; pass arguments only for temporary local testing, and an upgrade install needs a `versionCode` higher than the installed one.
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 
 > `settings.gradle.kts` already configures Alibaba Cloud Maven mirrors for builds in China; GitHub Actions prefers the official repositories.
 >
-> GitHub Actions is currently used for manual builds and releases only (see [RELEASING.md](.github/RELEASING.md)). It does not run automatically on pull requests or normal pushes, so please run tests locally before opening a PR.
+> GitHub Actions is currently used for manual builds and releases only (see [RELEASING.md](.github/RELEASING.md); supports release and debug build types). It does not run automatically on pull requests or normal pushes, so please run tests locally before opening a PR.
 
 ## Contributing
 

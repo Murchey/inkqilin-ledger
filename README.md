@@ -38,7 +38,7 @@
 
 GitHub Release 资产包含 `InkQilin-ledgerV<版本>.apk` 与 `SHA256SUMS`；最低支持 **Android 8.0（API 26）**。
 
-> **签名说明**：当前发布工作流构建的是 **debug APK**，使用仓库内公开的 debug 签名，并保留 `application-debuggable` 属性。公开签名密钥意味着任何人都能生成同签名安装包，因此请以 Release 来源和 `SHA256SUMS` 为准，不要仅凭签名判断安装包可信。更多信息见 [发布说明](.github/RELEASING.md)。
+> **签名说明**：发布工作流支持 **release**（默认，非 debuggable）与 **debug**（保留 `application-debuggable`）两种构建类型，二者都使用仓库内公开的 debug 签名。公开签名密钥意味着任何人都能生成同签名安装包，因此请以 Release 来源和 `SHA256SUMS` 为准，不要仅凭签名判断安装包可信。更多信息见 [发布说明](.github/RELEASING.md)。
 >
 > 若设备上已有其他签名的安装包，覆盖安装前请先导出或备份数据；签名不一致时 Android 会要求卸载，而卸载会清除应用数据。
 
@@ -155,17 +155,24 @@ cd inkqilin-ledger
 # 构建 debug APK
 ./gradlew assembleDebug
 
+# 构建 release APK（使用公开 debug 签名）
+./gradlew assembleRelease
+
 # 安装到已连接的设备
 ./gradlew installDebug
 ~~~
 
-Windows 下请将 `./gradlew` 换为 `.\gradlew.bat`。也可以直接用 Android Studio 打开项目后点击 **Run**，或运行 `build_debug_apk.bat`，在 `dist/` 下生成命名带版本号的 APK。
+Windows 下请将 `./gradlew` 换为 `.\gradlew.bat`。也可以直接用 Android Studio 打开项目后点击 **Run**；本地打包脚本：
+
+- `build_debug_apk.bat`：在 `dist/` 下生成 debug APK；
+- `build_release_apk.bat [versionName] [versionCode]`：在 `dist/release/` 下生成 release APK（已用公开 debug 签名）。`versionName` / `versionCode` 默认读取 `app/build.gradle.kts` 中的值；仅在本地测试需要临时覆盖时才传参，且升级安装要求 `versionCode` 高于已安装版本。
 
 调试包输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
+Release 包输出位置：`app/build/outputs/apk/release/app-release.apk`。
 
 > 项目已在 `settings.gradle.kts` 中配置阿里云 Maven 镜像，国内网络可直接构建；GitHub Actions 环境会优先使用官方仓库。
 >
-> 当前 GitHub Actions 仅用于手动构建和发布（见 [发布说明](.github/RELEASING.md)），不会在 PR 或普通推送时自动触发，请在提交 PR 前本地运行测试。
+> 当前 GitHub Actions 仅用于手动构建和发布（见 [发布说明](.github/RELEASING.md)，支持 release / debug 两种构建类型），不会在 PR 或普通推送时自动触发，请在提交 PR 前本地运行测试。
 
 ## 参与贡献
 

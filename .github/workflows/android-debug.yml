@@ -1,13 +1,24 @@
-name: Android debug APK
+name: Android APK
 
+# 版本名与 versionCode 以 app/build.gradle.kts 的默认值为准；
+# 工作流不通过 Gradle 参数覆盖，也不从 run_number 推导。
 # 使用说明见 .github/RELEASING.md。
+run-name: Android APK (${{ inputs.build_type || 'release' }}) · ${{ inputs.tag || github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '版本标签（如 V1.7.3），草稿模式可填写新标签'
+        description: '版本标签（V + 当前 versionName），草稿模式可填写新标签'
         required: false
         type: string
+      build_type:
+        description: '构建类型：release（默认，非 debuggable）或 debug（历史兼容）'
+        required: false
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
       draft:
         description: 构建后保存为 Release 草稿（稍后手动发布）
         required: false
@@ -23,27 +34,34 @@ env:
 
 jobs:
   build:
-    name: Test and build debug APK
+    name: Test and build APK
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-      version_name: ${{ steps.version.outputs.version_name }}
-      version_code: ${{ steps.version.outputs.version_code }}
       commit_sha: ${{ steps.commit.outputs.sha }}
       draft: ${{ steps.version.outputs.draft }}
+      build_type: ${{ steps.version.outputs.build_type }}
+      version_name: ${{ steps.apk_version.outputs.version_name }}
+      version_code: ${{ steps.apk_version.outputs.version_code }}
     steps:
-      - name: Resolve version and validate tag
+      - name: Resolve tag and validate inputs
         id: version
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_DRAFT: ${{ inputs.draft }}
-          RUN_NUMBER: ${{ github.run_number }}
+          INPUT_BUILD_TYPE: ${{ inputs.build_type }}
         run: |
           set -euo pipefail
+
+          build_type="${INPUT_BUILD_TYPE:-release}"
+          if [[ "$build_type" != "release" && "$build_type" != "debug" ]]; then
+            echo "::error::build_type 只支持 release 或 debug，收到：${build_type}" >&2
+            exit 1
+          fi
 
           tag="$INPUT_TAG"
           if [[ -z "$tag" && "$REF_TYPE" == "tag" ]]; then
@@ -53,17 +71,14 @@ jobs:
             echo "::error::请填写大写 V 开头的版本标签，如 V1.7.3，或在 Use workflow from 选择该标签" >&2
             exit 1
           fi
-          version_name="${tag:1}"
 
-          version_code=$((3 + RUN_NUMBER))
           {
             echo "draft=${INPUT_DRAFT}"
             echo "tag=${tag}"
-            echo "version_name=${version_name}"
-            echo "version_code=${version_code}"
+            echo "build_type=${build_type}"
           } >> "$GITHUB_OUTPUT"
 
-          echo "tag=${tag} draft=${INPUT_DRAFT} versionName=${version_name} versionCode=${version_code}"
+          echo "tag=${tag} draft=${INPUT_DRAFT} buildType=${build_type}"
 
       - name: Checkout source and tags
         uses: actions/checkout@v4
@@ -87,10 +102,8 @@ jobs:
           missing=()
           [[ -f gradlew ]] || missing+=("gradlew")
           [[ -f signing/public-debug.keystore ]] || missing+=("signing/public-debug.keystore")
-          grep -q 'appVersionName' app/build.gradle.kts || missing+=("appVersionName support")
-          grep -q 'appVersionCode' app/build.gradle.kts || missing+=("appVersionCode support")
           if (( ${#missing[@]} > 0 )); then
-            echo "::error::tag ${TAG} 不包含发布前置改造（缺少：${missing[*]}）。首发请对包含本工作流、gradlew、公开 debug 签名与版本参数的提交打新 tag；手工重发仅支持该改造之后的 tag。" >&2
+            echo "::error::tag ${TAG} 不包含发布前置改造（缺少：${missing[*]}）。请对包含 gradlew、公开 debug 签名与本工作流的提交打 tag。" >&2
             exit 1
           fi
 
@@ -112,23 +125,63 @@ jobs:
         with:
           packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
-      - name: Unit tests and assemble debug
+      - name: Unit tests and assemble APK
         env:
-          APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
-          APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          BUILD_TYPE: ${{ steps.version.outputs.build_type }}
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug \
-            "-PappVersionName=${APP_VERSION_NAME}" \
-            "-PappVersionCode=${APP_VERSION_CODE}"
+          if [[ "$BUILD_TYPE" == "release" ]]; then
+            ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          else
+            ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          fi
+
+      - name: Read version from built APK
+        id: apk_version
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          BUILD_TYPE: ${{ steps.version.outputs.build_type }}
+        run: |
+          set -euo pipefail
+          if [[ "$BUILD_TYPE" == "release" ]]; then
+            apk="app/build/outputs/apk/release/app-release.apk"
+          else
+            apk="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          test -f "$apk"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK environment is missing}}"
+          aapt="${sdk_root}/build-tools/34.0.0/aapt"
+          test -x "$aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          package_line="$(grep -m1 '^package:' <<<"$badging")"
+          version_name="$(sed -n "s/.*versionName='//; s/'.*//p" <<<"$package_line")"
+          version_code="$(sed -n "s/.*versionCode='//; s/'.*//p" <<<"$package_line")"
+          if [[ -z "$version_name" || -z "$version_code" ]]; then
+            echo "::error::无法从 APK 读取 versionName / versionCode：$package_line" >&2
+            exit 1
+          fi
+          if [[ "V${version_name}" != "$TAG" ]]; then
+            echo "::error::标签 ${TAG} 与应用 versionName ${version_name} 不一致；请统一 app/build.gradle.kts 的默认 versionName 与标签（标签应为 V${version_name}）" >&2
+            exit 1
+          fi
+          {
+            echo "version_name=${version_name}"
+            echo "version_code=${version_code}"
+          } >> "$GITHUB_OUTPUT"
+          echo "APK versionName=${version_name} versionCode=${version_code}"
 
       - name: Stage APK and checksum
         env:
-          APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APP_VERSION_NAME: ${{ steps.apk_version.outputs.version_name }}
+          BUILD_TYPE: ${{ steps.version.outputs.build_type }}
         run: |
           set -euo pipefail
-          apk_src="app/build/outputs/apk/debug/app-debug.apk"
+          if [[ "$BUILD_TYPE" == "release" ]]; then
+            apk_src="app/build/outputs/apk/release/app-release.apk"
+          else
+            apk_src="app/build/outputs/apk/debug/app-debug.apk"
+          fi
           apk_name="InkQilin-ledgerV${APP_VERSION_NAME}.apk"
           test -f "$apk_src"
           mkdir -p release-apk
@@ -137,8 +190,9 @@ jobs:
 
       - name: Verify signature, debuggable flag, version, and checksum
         env:
-          APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
-          APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.apk_version.outputs.version_name }}
+          APP_VERSION_CODE: ${{ steps.apk_version.outputs.version_code }}
+          BUILD_TYPE: ${{ steps.version.outputs.build_type }}
         run: |
           set -euo pipefail
           apk="release-apk/InkQilin-ledgerV${APP_VERSION_NAME}.apk"
@@ -157,8 +211,13 @@ jobs:
           fi
 
           badging="$("$aapt" dump badging "$apk")"
-          if ! grep -q '^application-debuggable' <<<"$badging"; then
-            echo "::error::APK 未标记为 debuggable" >&2
+          if [[ "$BUILD_TYPE" == "debug" ]]; then
+            if ! grep -q '^application-debuggable' <<<"$badging"; then
+              echo "::error::Debug APK 未标记为 debuggable" >&2
+              exit 1
+            fi
+          elif grep -q '^application-debuggable' <<<"$badging"; then
+            echo "::error::Release APK 不应标记为 debuggable" >&2
             exit 1
           fi
           package_line="$(grep -m1 '^package:' <<<"$badging")"
@@ -170,9 +229,14 @@ jobs:
 
           (cd release-apk && sha256sum -c SHA256SUMS)
 
+          label="Release"
+          if [[ "$BUILD_TYPE" == "debug" ]]; then
+            label="Debug"
+          fi
           {
-            echo "### Debug APK 校验通过"
+            echo "### ${label} APK 校验通过"
             echo
+            echo "- 构建类型: \`${BUILD_TYPE}\`"
             echo "- versionName: \`${APP_VERSION_NAME}\`"
             echo "- versionCode: \`${APP_VERSION_CODE}\`"
             echo "- 证书 SHA-256: \`${EXPECTED_CERT_SHA256}\`"
@@ -184,16 +248,16 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload debug APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: debug-apk
+          name: apk
           path: release-apk/
           if-no-files-found: error
           retention-days: 14
 
   release:
-    name: Save GitHub release or draft (debug)
+    name: Save GitHub release or draft
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -226,10 +290,10 @@ jobs:
             exit 1
           fi
 
-      - name: Download debug APK artifact
+      - name: Download APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: debug-apk
+          name: apk
           path: release-apk
 
       - name: Verify downloaded checksum
@@ -250,19 +314,29 @@ jobs:
           VERSION_CODE: ${{ needs.build.outputs.version_code }}
           COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
           SAVE_AS_DRAFT: ${{ needs.build.outputs.draft }}
+          BUILD_TYPE: ${{ needs.build.outputs.build_type }}
         run: |
           set -euo pipefail
           apk="release-apk/InkQilin-ledgerV${VERSION_NAME}.apk"
+          if [[ "$BUILD_TYPE" == "release" ]]; then
+            variant_label="Release 版"
+            variant_note="本 Release 由 GitHub Actions 自动构建，产物为 **release APK**（非 debuggable，使用仓库公开 debug 签名）。"
+          else
+            variant_label="Debug 版"
+            variant_note="本 Release 由 GitHub Actions 自动构建，产物为 **debug APK**（带 debuggable 标记，使用仓库公开 debug 签名）。"
+          fi
           notes_file="$(mktemp)"
           {
-            echo "## 墨麒麟记账 ${VERSION_NAME}（Debug 版）"
+            echo "## 墨麒麟记账 ${VERSION_NAME}（${variant_label}）"
             echo
-            echo "本 Release 由 GitHub Actions 自动构建，产物为 **debug APK**（带 debuggable 标记，使用仓库公开 debug 签名）。"
+            echo "$variant_note"
+            echo
+            echo "- 构建类型: \`${BUILD_TYPE}\`"
             echo
             echo "- Tag: \`${TAG}\`"
             echo "- Commit: \`${COMMIT_SHA}\`"
             echo "- versionName: \`${VERSION_NAME}\`"
-            echo "- versionCode: \`${VERSION_CODE}\`（3 + run_number）"
+            echo "- versionCode: \`${VERSION_CODE}\`"
             echo "- 签名证书 SHA-256: \`${EXPECTED_CERT_SHA256}\`"
             echo
             echo "### 下载"
@@ -296,3 +370,4 @@ jobs:
               --notes-file "$notes_file" \
               "${release_options[@]}"
           fi
+

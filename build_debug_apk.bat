@@ -9,7 +9,7 @@ set "DIST_DIR=%~dp0dist"
 rem Read versionName from app/build.gradle.kts so the file name always matches the build.
 rem The line looks like:        versionName = "1.7.0"
 set "APP_VERSION="
-for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"versionName" "app\build.gradle.kts"') do set "APP_VERSION=%%V"
+for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"?:" "app\build.gradle.kts"') do set "APP_VERSION=%%V"
 
 if not defined APP_VERSION (
     echo [ERROR] Cannot read versionName from app\build.gradle.kts
