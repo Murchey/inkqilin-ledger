@@ -4,29 +4,19 @@
 
 该工作流只构建和发布 **debug APK**，使用仓库内公开的 debug 签名，不需要额外 Secrets。
 
-## 发布一个新版本
+## 手动构建和发布
 
-合并改动后，在要发布的提交上打一个新标签并推送。
+工作流仅通过 **Actions → Android debug APK → Run workflow** 触发。提交、PR 和推送标签都不会触发构建。
 
-```bash
-git tag V1.7.3
-git push origin V1.7.3
-```
+1. 在 **Use workflow from** 选择分支（通常是 main），填写大写 V 开头的版本标签，例如 V1.7.3。也可以直接选择含本工作流的标签并留空。
+2. 如需先审核，在表单中勾选 **构建后保存为 Release 草稿（稍后手动发布）**。可以填写尚未创建的标签，工作流会使用所选分支的提交构建，并将草稿关联到该提交。若标签已存在，则构建标签指向的提交。
+3. 如需直接发布，使用已推送的标签并保持草稿选项关闭。运行成功后在 **Releases** 下载 APK 和校验文件。草稿可在同一页面打开，确认后点击 **Publish release**。
 
-在 Actions 查看构建状态，成功后从该标签的 Release 下载 Debug APK 和校验文件。
-
-## 自动触发
-
-| 事件 | 行为 |
-| --- | --- |
-| Pull request 到 `main` / push 到 `main` | 运行 `testDebugUnitTest` 和 `assembleDebug`，上传 artifact `debug-apk`（APK + `SHA256SUMS`），不发布 Release |
-| push tag `V*`（大写） | 同样单测并构建 debug APK；成功后发布该 tag 的 GitHub Release |
-| push tag `v*`（小写） | 会触发校验并明确失败，不会发布；现有客户端只认大写 `V`，请改用大写标签 |
-| Actions 页面手动 `Run workflow` | 用已存在的 tag 重新构建并更新 Release，不移动 tag |
+每次构建也会在 Actions 运行页上传 debug-apk artifact，包含 APK 和 SHA256SUMS。
 
 ## 版本规则
 
-- `versionName`：tag 去掉开头的大写 `V`，例如 `V1.7.3` → `1.7.3`。只接受大写 `V` 开头的 tag（原因见下文）。普通 CI（PR / push main）使用默认 `1.7.2`。
+- `versionName`：tag 去掉开头的大写 `V`，例如 `V1.7.3` → `1.7.3`。只接受大写 `V` 开头的 tag（原因见下文）。
 - `versionCode`：`3 + github.run_number`。`run_number` 每次新运行递增，首轮为 1，所以最小 versionCode 是 4；同一个 run 的 **Re-run** 复用同一 `run_number`（versionCode 不变），手动重新触发属于新 run，versionCode 会继续增大。
 - 两者通过 `-PappVersionName` / `-PappVersionCode` 显式传入，不需要修改 `app/build.gradle.kts`。
 
@@ -52,33 +42,12 @@ git push origin V1.7.3
 - 发布的 APK 保留 debug 构建属性（`aapt` 标记 `application-debuggable`）并使用上述公开 debug 签名，这是本仓库 debug 发布包的已知性质。
 - 包名仍为 `com.inkqilin.ledger`。继续使用原有公开 debug 签名，已安装同签名旧版本时可直接覆盖安装；若设备上是其它签名的安装包，需要先卸载（注意先备份数据）。
 
-## 手动重新发包（workflow_dispatch）
+## 重新构建同一版本
 
-前提：目标 tag 已存在，且指向包含本工作流、Unix `gradlew`、公开 debug 签名和 `appVersionName` / `appVersionCode` 支持的提交。
-
-1. 打开 **Actions → Android debug APK → Run workflow**。
-2. 推荐做法：`Use workflow from` 选 `main`，在 `tag` 输入框填完整 tag（如 `V1.7.3`）。输入优先于页面顶部选择。
-3. 另一种做法：`Use workflow from` 直接选这个 tag，把 `tag` 输入框留空。这要求该 tag 本身已经包含本工作流；改造前的旧 tag 上不存在工作流，无法用这种方式启动。需要重发时仍推荐从 `main` 启动。
-4. 输入会校验格式 `^V[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$`（如 `V1.7.2`、`V1.7.3-beta.1`）；小写 `v` 或不符合格式的输入会立即失败。随后 checkout 该 tag（不存在的 tag 会在 checkout 阶段失败），构建前还会用 `git rev-parse` 复核 tag 存在且指向当前提交。
-5. 构建 job 输出实际构建的 commit；发布 job 会再次 checkout 并比较 tag 当前 commit 与构建 commit，不一致时拒绝发布。
-
-### 首次启用与旧 tag
-
-工作流在发布前会检查 tag 提交中是否存在 `gradlew`、`signing/public-debug.keystore` 以及 `appVersionName` / `appVersionCode` 支持；缺少时会在前置步骤明确失败，不会进入构建或发包。
-
-因此：
-
-- 首次发布必须对**包含本工作流及签名/版本改造的新提交**打新 tag（如 `V1.7.3`）。
-- 改造前已存在的旧 tag（例如当前的 `V1.7.2`）不满足这些条件，不能用来重发，也不要把旧 tag 移到新提交上。
-- 之后的手动重发只适用于这些改造之后的 tag。
-
-## Release 行为与幂等
-
-- push 新 tag 自动运行一次。工作流不监听 `release` 事件，且用内置 `GITHUB_TOKEN` 创建 Release 不会再次触发 push 工作流，因此不会出现“创建 Release 又触发一遍”的重复运行。
-- 同一个 run 的 **Re-run** 复用 `run_number`，versionCode 不变。已存在 Release 时只会用 `gh release upload --clobber` 替换 APK 与 `SHA256SUMS`；不存在时才执行 `gh release create --verify-tag`。
-- 手动重新触发会产生新 run：versionCode 增大，但 APK 资产文件名不变，会覆盖同一 Release 中的同名资产；标题和正文不会被改写（只替换资产）。
-- 同一 tag 的发布 job 通过 `concurrency` 串行执行，避免并发创建/覆盖冲突。
-- 若仓库启用了不可变 Release（immutable releases），已发布资产无法被覆盖；此时需要改发到新的 tag。
+- 已有公开 Release 时，普通模式会更新 APK 和 SHA256SUMS；勾选草稿时会先将该 Release 转为草稿，再更新附件。
+- 已有草稿时，工作流会更新附件并保留草稿状态。标签尚未创建时，草稿关联的提交同步更新为本次实际构建的提交。
+- 已有标签指向的提交需要包含公开签名、Unix Gradle Wrapper 和版本参数支持。改造前的旧标签（例如 V1.7.2）缺少这些文件。
+- 同一标签的发布操作按顺序执行。若仓库启用了不可变 Release，已发布的附件需要通过新版本标签更新。
 
 ## 权限
 

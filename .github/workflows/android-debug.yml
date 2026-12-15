@@ -2,19 +2,17 @@ name: Android debug APK
 
 # 使用说明见 .github/RELEASING.md。
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
-    tags:
-      - 'v*'
-      - 'V*'
   workflow_dispatch:
     inputs:
       tag:
-        description: '要重发的现有 tag（如 V1.7.2）；在页面顶部选择含本工作流的 tag 运行时可留空'
+        description: '版本标签（如 V1.7.3），草稿模式可填写新标签'
         required: false
         type: string
+      draft:
+        description: 构建后保存为 Release 草稿（稍后手动发布）
+        required: false
+        type: boolean
+        default: false
 
 # 默认只读；只有 release job 获得 contents: write。
 permissions:
@@ -30,96 +28,59 @@ jobs:
     permissions:
       contents: read
     outputs:
-      is_release: ${{ steps.version.outputs.is_release }}
       tag: ${{ steps.version.outputs.tag }}
       version_name: ${{ steps.version.outputs.version_name }}
       version_code: ${{ steps.version.outputs.version_code }}
       commit_sha: ${{ steps.commit.outputs.sha }}
+      draft: ${{ steps.version.outputs.draft }}
     steps:
       - name: Resolve version and validate tag
         id: version
         env:
-          EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRAFT: ${{ inputs.draft }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
 
-          is_release=false
-          tag=""
-          version_name="1.7.2"
-
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            tag="$INPUT_TAG"
-            if [[ -z "$tag" && "$REF_TYPE" == "tag" ]]; then
-              tag="$REF_NAME"
-            fi
-            if [[ -z "$tag" ]]; then
-              echo "::error::请填写要重发的 tag，或在页面顶部 Use workflow from 选择含本工作流的 tag" >&2
-              exit 1
-            fi
-            is_release=true
-          elif [[ "$EVENT_NAME" == "push" && "$REF_TYPE" == "tag" ]]; then
+          tag="$INPUT_TAG"
+          if [[ -z "$tag" && "$REF_TYPE" == "tag" ]]; then
             tag="$REF_NAME"
-            is_release=true
           fi
-
-          if [[ "$is_release" == "true" ]]; then
-            # tag 来自外部输入，先做白名单校验，后续只通过 env 传递，避免 shell 注入。
-            # 现有客户端只下载大写 V 开头的 tag，因此只接受大写 V。
-            if [[ ! "$tag" =~ ^V[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
-              if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
-                echo "::error::tag '$tag' 使用小写 v；旧客户端只支持大写 V 开头的 tag，请改用大写 V 标签" >&2
-              else
-                echo "::error::非法 tag '$tag'；请使用如 V1.7.2、V1.7.3-beta.1 的大写 V 标签" >&2
-              fi
-              exit 1
-            fi
-            version_name="${tag:1}"
+          if [[ ! "$tag" =~ ^V[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::请填写大写 V 开头的版本标签，如 V1.7.3，或在 Use workflow from 选择该标签" >&2
+            exit 1
           fi
+          version_name="${tag:1}"
 
           version_code=$((3 + RUN_NUMBER))
           {
-            echo "is_release=${is_release}"
+            echo "draft=${INPUT_DRAFT}"
             echo "tag=${tag}"
             echo "version_name=${version_name}"
             echo "version_code=${version_code}"
           } >> "$GITHUB_OUTPUT"
 
-          echo "is_release=${is_release} tag=${tag:-<none>} versionName=${version_name} versionCode=${version_code}"
+          echo "tag=${tag} draft=${INPUT_DRAFT} versionName=${version_name} versionCode=${version_code}"
 
-      - name: Checkout source
-        if: steps.version.outputs.is_release != 'true'
+      - name: Checkout source and tags
         uses: actions/checkout@v4
         with:
-          persist-credentials: false
-
-      - name: Checkout release tag
-        if: steps.version.outputs.is_release == 'true'
-        uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ steps.version.outputs.tag }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Record built commit
-        id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Ensure tag exists and contains CI and signing prerequisites
-        if: steps.version.outputs.is_release == 'true'
+      - name: Select release source and verify build prerequisites
         env:
           TAG: ${{ steps.version.outputs.tag }}
+          SAVE_AS_DRAFT: ${{ steps.version.outputs.draft }}
         run: |
           set -euo pipefail
-          if ! tag_commit="$(git rev-parse --verify "refs/tags/${TAG}^{commit}" 2>/dev/null)"; then
-            echo "::error::tag ${TAG} 在仓库中不存在" >&2
-            exit 1
-          fi
-          if [[ "$tag_commit" != "$(git rev-parse HEAD)" ]]; then
-            echo "::error::当前 checkout 的提交与 tag ${TAG} 不一致" >&2
+          if git show-ref --verify --quiet "refs/tags/${TAG}"; then
+            git checkout --detach "refs/tags/${TAG}"
+          elif [[ "$SAVE_AS_DRAFT" != "true" ]]; then
+            echo "::error::标签 ${TAG} 不存在。请先推送标签，或勾选草稿模式" >&2
             exit 1
           fi
 
@@ -132,6 +93,10 @@ jobs:
             echo "::error::tag ${TAG} 不包含发布前置改造（缺少：${missing[*]}）。首发请对包含本工作流、gradlew、公开 debug 签名与版本参数的提交打新 tag；手工重发仅支持该改造之后的 tag。" >&2
             exit 1
           fi
+
+      - name: Record built commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -228,9 +193,8 @@ jobs:
           retention-days: 14
 
   release:
-    name: Publish GitHub release (debug)
+    name: Save GitHub release or draft (debug)
     needs: build
-    if: needs.build.outputs.is_release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -238,26 +202,27 @@ jobs:
       group: release-${{ needs.build.outputs.tag }}
       cancel-in-progress: false
     steps:
-      - name: Checkout tagged commit
+      - name: Checkout built commit
         uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ needs.build.outputs.tag }}
+          ref: ${{ needs.build.outputs.commit_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify tag still points to the built commit
+      - name: Verify release source before uploading
         env:
           BUILT_COMMIT: ${{ needs.build.outputs.commit_sha }}
           TAG: ${{ needs.build.outputs.tag }}
+          SAVE_AS_DRAFT: ${{ needs.build.outputs.draft }}
         run: |
           set -euo pipefail
-          head_commit="$(git rev-parse HEAD)"
-          tag_commit="$(git rev-parse "refs/tags/${TAG}^{commit}")"
-          echo "built=${BUILT_COMMIT}"
-          echo "tag=${tag_commit}"
-          echo "head=${head_commit}"
-          if [[ "$head_commit" != "$BUILT_COMMIT" || "$tag_commit" != "$BUILT_COMMIT" ]]; then
-            echo "::error::tag ${TAG} 当前指向 ${tag_commit}，但 APK 构建自 ${BUILT_COMMIT}；拒绝发布" >&2
+          if tag_commit="$(git rev-parse --verify "refs/tags/${TAG}^{commit}" 2>/dev/null)"; then
+            if [[ "$tag_commit" != "$BUILT_COMMIT" ]]; then
+              echo "::error::tag ${TAG} 指向 ${tag_commit}，但 APK 构建自 ${BUILT_COMMIT}" >&2
+              exit 1
+            fi
+          elif [[ "$SAVE_AS_DRAFT" != "true" ]]; then
+            echo "::error::tag ${TAG} 在仓库中不存在" >&2
             exit 1
           fi
 
@@ -284,6 +249,7 @@ jobs:
           VERSION_NAME: ${{ needs.build.outputs.version_name }}
           VERSION_CODE: ${{ needs.build.outputs.version_code }}
           COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          SAVE_AS_DRAFT: ${{ needs.build.outputs.draft }}
         run: |
           set -euo pipefail
           apk="release-apk/InkQilin-ledgerV${VERSION_NAME}.apk"
@@ -307,14 +273,26 @@ jobs:
             echo "Debug 签名密钥是公开的（\`signing/public-debug.keystore\`），任何人都可以构造相同签名的安装包；请仅从本仓库 Release 下载并核对校验和。"
           } > "$notes_file"
 
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            echo "Release ${TAG} 已存在，仅替换 APK 与 SHA256SUMS（幂等）"
+          if existing_release="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)"; then
+            existing_draft="$existing_release"
+            if [[ "$SAVE_AS_DRAFT" == "true" && "$existing_draft" == "false" ]]; then
+              gh release edit "$TAG" --repo "$REPO" --draft=true
+            fi
+            if [[ "$existing_draft" == "true" ]] &&
+               ! git show-ref --verify --quiet "refs/tags/${TAG}"; then
+              gh release edit "$TAG" --repo "$REPO" --target "$COMMIT_SHA"
+            fi
+            echo "更新 Release ${TAG} 的 APK 与 SHA256SUMS"
             gh release upload "$TAG" "$apk" release-apk/SHA256SUMS --repo "$REPO" --clobber
           else
-            echo "创建 Release ${TAG}"
+            release_options=(--verify-tag)
+            if [[ "$SAVE_AS_DRAFT" == "true" ]]; then
+              release_options=(--draft --target "$COMMIT_SHA")
+            fi
+            echo "创建 Release ${TAG}（草稿=${SAVE_AS_DRAFT}）"
             gh release create "$TAG" "$apk" release-apk/SHA256SUMS \
               --repo "$REPO" \
-              --verify-tag \
               --title "$TAG" \
-              --notes-file "$notes_file"
+              --notes-file "$notes_file" \
+              "${release_options[@]}"
           fi
