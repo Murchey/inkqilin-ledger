@@ -25,7 +25,7 @@ import com.inkqilin.ledger.data.migrations.RoomMigrations
         BankAccount::class,
         NotificationAccountRoute::class,
     ],
-    version = 22,
+    version = 23,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {

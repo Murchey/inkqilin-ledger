@@ -48,7 +48,11 @@ class ExcelImportController(
                 result.bankAccounts.forEach { transactionDao.importBankAccount(it) }
                 var inserted = 0
                 result.transactions.forEachIndexed { index, transaction ->
-                    if (transactionDao.importTransfer(transaction, result.linkedAccounts[index])) inserted++
+                    if (transactionDao.importTransfer(
+                            transaction,
+                            result.linkedAccounts[index],
+                            result.linkedTransferAccounts[index],
+                        )) inserted++
                 }
                 onImported()
                 _excelProgress.value = 1f to "导入完成"

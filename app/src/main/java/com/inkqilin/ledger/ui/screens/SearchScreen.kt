@@ -111,6 +111,9 @@ fun SearchScreen(
     val expenseColorHex by viewModel.expenseColor.collectAsState()
     val incomeColor = Color(android.graphics.Color.parseColor(incomeColorHex))
     val expenseColor = Color(android.graphics.Color.parseColor(expenseColorHex))
+    val bankAccounts by viewModel.bankAccounts.collectAsState()
+    // 搜索结果里的转账行同样需要账户名；只在页面解析一次，行项目不各自订阅
+    val transferAccountLabels = remember(bankAccounts) { bankAccountLabels(bankAccounts) }
 
     // Liquid Ink 视觉层：暗色判断与调色板（只影响绘制，不参与任何业务数据）
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -383,7 +386,8 @@ fun SearchScreen(
                     TransactionItem(
                         transaction = transaction,
                         viewModel = viewModel,
-                        onClick = { onEditTransaction(transaction) }
+                        onClick = { onEditTransaction(transaction) },
+                        transferAccountLabels = transferAccountLabels
                     )
                 }
                 item { Spacer(modifier = Modifier.height(12.dp)) }

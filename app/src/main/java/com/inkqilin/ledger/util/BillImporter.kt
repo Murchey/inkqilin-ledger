@@ -20,7 +20,10 @@ object BillImporter {
         val type: TransactionType,
         val uuid: String? = null,
         val currency: String = "CNY",
+        /** 转出/支付账户（转账时为转出账户；单边转账里可能为 null）。 */
         val bankAccount: com.inkqilin.ledger.data.BankAccount? = null,
+        /** 转入账户：只有转账才有；旧文件或转入账户已删除时为 null。 */
+        val transferToAccount: com.inkqilin.ledger.data.BankAccount? = null,
     )
 
     data class ParsedAssetData(
@@ -240,8 +243,20 @@ object BillImporter {
                     val type = parseTransactionType(field(1)) ?: continue
                     val amount = number(3)?.takeIf { it > 0 } ?: continue
                     val timestamp = field(8).toLongOrNull()?.let(::Date) ?: date(name) ?: continue
-                    bills.add(ParsedBill(timestamp, amount, field(2).trim().ifBlank { "其他" }, field(5), type,
-                        field(6).trim().ifBlank { null }, field(4).trim().ifBlank { "CNY" }, decodeBankAccount(field(7))))
+                    // 第 10 列「转入账户」是后加的可选列：旧文件没有该列时 field(9) 为空。
+                    // 只有转账才读取转入账户，避免非转账账单被带入无法关联的目标账户。
+                    val transferTo = if (type == TransactionType.TRANSFER) decodeBankAccount(field(9)) else null
+                    bills.add(ParsedBill(
+                        date = timestamp,
+                        amount = amount,
+                        category = field(2).trim().ifBlank { "其他" },
+                        note = field(5),
+                        type = type,
+                        uuid = field(6).trim().ifBlank { null },
+                        currency = field(4).trim().ifBlank { "CNY" },
+                        bankAccount = decodeBankAccount(field(7)),
+                        transferToAccount = transferTo,
+                    ))
                 }
                 1 -> assets.add(ParsedAssetData(name, field(1), number(2) ?: continue,
                     field(7).toLongOrNull() ?: date(field(3))?.time ?: continue,

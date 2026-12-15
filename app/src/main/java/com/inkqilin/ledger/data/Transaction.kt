@@ -5,7 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class TransactionType {
-    EXPENSE, INCOME, REPAYMENT
+    EXPENSE, INCOME, REPAYMENT, TRANSFER
 }
 
 @Entity(
@@ -18,6 +18,7 @@ enum class TransactionType {
         Index("uuid"),
         Index("cycleBillId"),
         Index("bankAccountId"),
+        Index("transferToAccountId"),
     ]
 )
 data class Transaction(
@@ -31,5 +32,6 @@ data class Transaction(
     val currency: String = "CNY",
     val uuid: String? = null,
     val cycleBillId: Long? = null,
-    val bankAccountId: Long? = null
+    val bankAccountId: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val transferToAccountId: Long? = null,
 )

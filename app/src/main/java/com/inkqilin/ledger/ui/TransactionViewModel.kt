@@ -837,7 +837,10 @@ class TransactionViewModel(
                     date = bill.date.time,
                     currency = bill.currency,
                     uuid = bill.uuid
-                ), bill.bankAccount
+                ),
+                bill.bankAccount,
+                // 只有转账才携带转入账户；预览里把转账改成其他类型后不能把无法关联的目标账户传给仓库。
+                bill.transferToAccount.takeIf { bill.type == TransactionType.TRANSFER },
             )
         },
         assetPort = object : AssetImportPort {

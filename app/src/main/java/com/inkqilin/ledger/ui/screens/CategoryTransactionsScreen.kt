@@ -40,19 +40,21 @@ fun CategoryTransactionsScreen(
     unlinkedOnly: Boolean = false,
     onEditTransaction: (Transaction) -> Unit = {}
 ) {
-    val transactionType = runCatching { TransactionType.valueOf(type) }.getOrDefault(TransactionType.EXPENSE)
+    val transactionType = parseStatisticsCategoryTransactionType(type)
     val transactions by viewModel.getTransactionsByCategory(categoryName).collectAsState(initial = emptyList())
     val bankAccounts by viewModel.bankAccounts.collectAsState()
     val dataLoaded by viewModel.dataLoaded.collectAsState()
     val accountLabel = bankAccounts.firstOrNull { it.account.id == bankAccountId }
         ?.let { statisticsBankAccountLabel(it, includeCurrency = true) }
+    val transferAccountLabels = remember(bankAccounts) { bankAccountLabels(bankAccounts) }
     val filteredTransactions = transactions.filter {
         it.type == transactionType &&
             (startDate == 0L || it.date in startDate..endDate) &&
             (currency.isBlank() || it.currency == currency) &&
             when {
-                unlinkedOnly -> it.bankAccountId == null
-                bankAccountId > 0L -> it.bankAccountId == bankAccountId
+                unlinkedOnly -> it.isUnlinkedToAccount()
+                // 转账同时属于转出与转入两个账户，按任一侧筛选都要能命中
+                bankAccountId > 0L -> it.involvesAccount(bankAccountId)
                 else -> true
             }
     }
@@ -105,7 +107,8 @@ fun CategoryTransactionsScreen(
                     TransactionItem(
                         transaction = transaction,
                         viewModel = viewModel,
-                        onClick = { onEditTransaction(transaction) }
+                        onClick = { onEditTransaction(transaction) },
+                        transferAccountLabels = transferAccountLabels
                     )
                 }
             }

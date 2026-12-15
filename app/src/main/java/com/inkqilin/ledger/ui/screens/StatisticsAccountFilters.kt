@@ -100,13 +100,28 @@ internal fun statisticsScopeLabel(
             ?: "全部账户"
 }
 
+/**
+ * 转账同时属于转出账户（bankAccountId）和转入账户（transferToAccountId）；
+ * 其它类型只有 bankAccountId 一侧。账户筛选、删除校验等都应走这一口径。
+ */
+internal fun Transaction.involvesAccount(accountId: Long): Boolean =
+    bankAccountId == accountId || transferToAccountId == accountId
+
+/** 只有转出、转入账户都未关联时才属于「未关联账单」；转出账户被删但仍有转入账户的转账不算。 */
+internal fun Transaction.isUnlinkedToAccount(): Boolean =
+    bankAccountId == null && transferToAccountId == null
+
+/** 账户 ID → 列表展示名，供页面一次性解析转账两侧账户，避免每行订阅账户表。 */
+internal fun bankAccountLabels(accounts: List<BankAccountBalance>): Map<Long, String> =
+    accounts.associate { it.account.id to statisticsBankAccountLabel(it, includeCurrency = false) }
+
 internal fun filterByStatisticsAccountScope(
     transactions: List<Transaction>,
     scope: StatisticsAccountScope,
 ): List<Transaction> = when (scope) {
     StatisticsAccountScope.All -> transactions
-    StatisticsAccountScope.Unlinked -> transactions.filter { it.bankAccountId == null }
-    is StatisticsAccountScope.Account -> transactions.filter { it.bankAccountId == scope.id }
+    StatisticsAccountScope.Unlinked -> transactions.filter { it.isUnlinkedToAccount() }
+    is StatisticsAccountScope.Account -> transactions.filter { it.involvesAccount(scope.id) }
 }
 
 /**

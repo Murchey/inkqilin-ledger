@@ -42,16 +42,37 @@ class TransactionRepository(private val dao: TransactionDao, private val db: App
         if (transaction.type == TransactionType.REPAYMENT) {
             require(account?.type == BankAccountType.CREDIT) { "请选择要还款的信用卡" }
         }
+        if (transaction.type == TransactionType.TRANSFER) {
+            val destination = transaction.transferToAccountId?.let { db.bankAccountDao().find(it) }
+            require(account != null && destination != null) { "请选择转出和转入账户" }
+            require(account.id != destination.id) { "转出和转入账户不能相同" }
+            require(destination.currency == transaction.currency) { "请选择同币种的转入账户" }
+            if (!editing && !transaction.uuid.isNullOrBlank() && dao.countByUuid(transaction.uuid) > 0) return@withTransaction
+        } else {
+            require(transaction.transferToAccountId == null) { "只有转账可以关联转入账户" }
+        }
         if (editing) dao.updateTransaction(transaction) else dao.insertTransaction(transaction)
     }
-    suspend fun importTransfer(transaction: Transaction, account: com.inkqilin.ledger.data.BankAccount?): Boolean = db.withTransaction {
+    suspend fun importTransfer(
+        transaction: Transaction,
+        account: com.inkqilin.ledger.data.BankAccount?,
+        targetAccount: com.inkqilin.ledger.data.BankAccount? = null,
+    ): Boolean = db.withTransaction {
         val uuid = transaction.uuid
         if (!uuid.isNullOrBlank() && dao.countByUuid(uuid) > 0) return@withTransaction false
         val accountId = account?.let {
             require(it.currency == transaction.currency) { "导入账户币种与账单不一致" }
             resolveImportedAccount(it)
         }
-        val row = transaction.copy(id = 0, bankAccountId = accountId, uuid = uuid ?: java.util.UUID.randomUUID().toString())
+        val targetId = targetAccount?.let {
+            require(transaction.type == TransactionType.TRANSFER && it.currency == transaction.currency) { "转入账户与转账不匹配" }
+            resolveImportedAccount(it)
+        }
+        if (transaction.type == TransactionType.TRANSFER && accountId != null && targetId != null) {
+            require(accountId != targetId) { "转出和转入账户不能相同" }
+        }
+        val row = transaction.copy(id = 0, bankAccountId = accountId, transferToAccountId = targetId,
+            uuid = uuid ?: java.util.UUID.randomUUID().toString())
         dao.insertTransactionIgnore(row) != -1L
     }
     private suspend fun resolveImportedAccount(account: com.inkqilin.ledger.data.BankAccount): Long {

@@ -5,10 +5,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BankAccountDao {
-    @Query("SELECT b.*, b.openingBalance + COALESCE(SUM(CASE WHEN t.type = 'EXPENSE' THEN -t.amount ELSE t.amount END), 0) AS balance FROM bank_accounts b LEFT JOIN transactions t ON t.bankAccountId = b.id AND t.currency = b.currency GROUP BY b.id ORDER BY b.id")
+    @Query("""SELECT b.*, b.openingBalance
+        + COALESCE((SELECT SUM(CASE WHEN t.type IN ('EXPENSE', 'TRANSFER') THEN -t.amount ELSE t.amount END)
+            FROM transactions t WHERE t.bankAccountId = b.id AND t.currency = b.currency), 0)
+        + COALESCE((SELECT SUM(t.amount) FROM transactions t
+            WHERE t.type = 'TRANSFER' AND t.transferToAccountId = b.id AND t.currency = b.currency), 0) AS balance
+        FROM bank_accounts b ORDER BY b.id""")
     fun balances(): Flow<List<BankAccountBalance>>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE bankAccountId = :id")
+    @Query("SELECT COUNT(*) FROM transactions WHERE bankAccountId = :id OR transferToAccountId = :id")
     suspend fun transactionCount(id: Long): Int
     @Query("SELECT * FROM bank_accounts WHERE exportKey = :key")
     suspend fun findByExportKey(key: String): BankAccount?
@@ -33,7 +38,11 @@ interface BankAccountDao {
     @Insert suspend fun insert(account: BankAccount): Long
     @Update suspend fun update(account: BankAccount)
 
-    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN -amount ELSE amount END), 0) FROM transactions WHERE bankAccountId = :id AND currency = :currency")
+    @Query("""SELECT
+        COALESCE((SELECT SUM(CASE WHEN type IN ('EXPENSE', 'TRANSFER') THEN -amount ELSE amount END)
+            FROM transactions WHERE bankAccountId = :id AND currency = :currency), 0)
+        + COALESCE((SELECT SUM(amount) FROM transactions
+            WHERE type = 'TRANSFER' AND transferToAccountId = :id AND currency = :currency), 0)""")
     suspend fun netChange(id: Long, currency: String): Double
 
     @Query("SELECT * FROM bank_accounts WHERE id = :id")
@@ -67,12 +76,16 @@ interface BankAccountDao {
 
     @Query("UPDATE transactions SET bankAccountId = NULL WHERE bankAccountId = :id")
     suspend fun unlink(id: Long)
+    @Query("UPDATE transactions SET transferToAccountId = NULL WHERE transferToAccountId = :id")
+    suspend fun unlinkTransferTarget(id: Long)
+
     @Query("DELETE FROM bank_accounts WHERE id = :id")
     suspend fun remove(id: Long)
     @androidx.room.Transaction
     suspend fun deleteAccount(id: Long) {
         clearNotificationRoutesForAccount(id)
         unlink(id)
+        unlinkTransferTarget(id)
         remove(id)
     }
 }

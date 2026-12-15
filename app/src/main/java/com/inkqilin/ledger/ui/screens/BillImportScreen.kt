@@ -527,6 +527,7 @@ private fun BillItemCard(
     val palette = LiquidColors.of(isDark)
     val itemScheme = MaterialTheme.colorScheme
     val tileShape = remember { RoundedCornerShape(LiquidRadius.Xs) }
+    val amountStyle = transactionAmountStyle(bill.type, palette.income, palette.expense, palette.brand, palette.brand)
 
     LiquidCard(
         modifier = Modifier.fillMaxWidth(),
@@ -542,8 +543,8 @@ private fun BillItemCard(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (bill.type == TransactionType.EXPENSE) "-${bill.amount}" else "+${bill.amount}",
-                        color = transactionAmountStyle(bill.type, palette.income, palette.expense, palette.brand).color,
+                        text = "${amountStyle.sign}${bill.amount}",
+                        color = amountStyle.color,
                         style = LiquidType.BarTitle.tabularNumbers()
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -560,6 +561,18 @@ private fun BillItemCard(
                             color = palette.brand
                         )
                     }
+                }
+                // 转账在预览里显示方向：转出账户 → 转入账户。删除账户后只剩一侧时，
+                // 仍保留已存在的一侧并明确标出缺失侧，避免把单边转账误当成普通收支。
+                if (bill.type == TransactionType.TRANSFER && (bill.bankAccount != null || bill.transferToAccount != null)) {
+                    val sourceName = bill.bankAccount?.name?.takeIf { it.isNotBlank() } ?: "未记录转出账户"
+                    val targetName = bill.transferToAccount?.name?.takeIf { it.isNotBlank() } ?: "未记录转入账户"
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "$sourceName → $targetName",
+                        style = LiquidType.Caption,
+                        color = palette.brand
+                    )
                 }
                 if (bill.note.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -646,15 +659,26 @@ private fun BillItemCard(
                             focusedLabelColor = dialogPalette.brand
                         )
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        transactionEntryTypes.forEach { (entryType, label) ->
-                            FilterChip(
-                                selected = editType == entryType,
-                                onClick = { editType = entryType },
-                                label = { Text(label, style = LiquidType.Chip) },
-                                shape = xsShape,
-                                colors = choiceChipColors,
-                            )
+                    if (bill.type == TransactionType.TRANSFER) {
+                        // 转账的方向由导入文件里的账户 payload 决定，预览编辑只改金额/分类/备注，
+                        // 不把转账改成普通收支（否则转入链接会失去意义或被仓库拒绝）。
+                        Text(
+                            text = "类型：转账（编辑时保持转账）",
+                            style = LiquidType.Caption,
+                            color = dialogScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // 导入预览无法选择转入账户，因此这里不提供改成转账的入口。
+                            transactionEntryTypes.filter { it.first != TransactionType.TRANSFER }.forEach { (entryType, label) ->
+                                FilterChip(
+                                    selected = editType == entryType,
+                                    onClick = { editType = entryType },
+                                    label = { Text(label, style = LiquidType.Chip) },
+                                    shape = xsShape,
+                                    colors = choiceChipColors,
+                                )
+                            }
                         }
                     }
                     Text("分类", style = LiquidType.Caption, color = dialogScheme.onSurfaceVariant)
@@ -693,7 +717,8 @@ private fun BillItemCard(
                         amount = amount,
                         category = editCategory,
                         note = editNote,
-                        type = editType
+                        // 导入的转账保持转账类型，账户链接由 copy 原样保留。
+                        type = if (bill.type == TransactionType.TRANSFER) TransactionType.TRANSFER else editType
                     ))
                     showEditDialog = false
                 }

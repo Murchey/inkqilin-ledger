@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import com.inkqilin.ledger.data.AssetFlow
 import com.inkqilin.ledger.data.Category
 import com.inkqilin.ledger.data.Transaction
+import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
 import org.apache.poi.ss.usermodel.CellStyle
 import org.apache.poi.ss.usermodel.HorizontalAlignment
@@ -90,7 +91,7 @@ object ExcelExporter {
         }
 
         val accountData = bankTransferPayloads(bankAccounts, transactions)
-        val headers1 = arrayOf("日期", "类型", "分类", "金额", "币种", "备注", "UUID", "支付账户", "时间戳")
+        val headers1 = arrayOf("日期", "类型", "分类", "金额", "币种", "备注", "UUID", "支付账户", "时间戳", "转入账户")
         val headerRow1 = sheet1.createRow(0)
         headers1.forEachIndexed { i, h ->
             val cell = headerRow1.createCell(i)
@@ -120,6 +121,10 @@ object ExcelExporter {
             row.createCell(6).setCellValue(tx.uuid ?: "")
             row.createCell(7).setCellValue(accountData[tx.bankAccountId].orEmpty())
             row.createCell(8).setCellValue(tx.date.toString())
+            // 转入账户只在转账时携带；旧文件没有第 10 列时导入按空处理。
+            row.createCell(9).setCellValue(
+                if (tx.type == TransactionType.TRANSFER) accountData[tx.transferToAccountId].orEmpty() else ""
+            )
 
             val done = index + 1
             if (done == txCount || done % 200 == 0) {
@@ -135,6 +140,7 @@ object ExcelExporter {
         sheet1.setColumnWidth(4, 8 * 256)
         sheet1.setColumnWidth(5, 30 * 256)
         sheet1.setColumnWidth(6, 36 * 256)
+        sheet1.setColumnWidth(9, 36 * 256)
 
         if (accountData.isNotEmpty()) {
             val bankSheet = workbook.createSheet("银行卡资料")
@@ -303,7 +309,7 @@ object ExcelExporter {
                     alignment = HorizontalAlignment.CENTER
                 }
 
-                val headers = arrayOf("日期", "类型 (收入/支出/还款)", "分类", "金额", "币种", "备注", "UUID")
+                val headers = arrayOf("日期", "类型 (收入/支出/还款/转账)", "分类", "金额", "币种", "备注", "UUID")
                 val headerRow = sheet.createRow(0)
                 headers.forEachIndexed { i, h ->
                     val cell = headerRow.createCell(i)

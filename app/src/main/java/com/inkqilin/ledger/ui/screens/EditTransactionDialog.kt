@@ -58,10 +58,16 @@ fun EditTransactionDialog(
 ) {
     val bankAccounts by viewModel.bankAccounts.collectAsState()
     var bankAccountId by remember(transaction.id) { mutableStateOf(transaction.bankAccountId) }
+    var transferToAccountId by remember(transaction.id) {
+        mutableStateOf(transaction.takeIf { it.type == TransactionType.TRANSFER }?.transferToAccountId)
+    }
+    var currency by remember(transaction.id) { mutableStateOf(transaction.currency) }
     var amount by remember { mutableStateOf(transaction.amount.toString()) }
     var note by remember { mutableStateOf(transaction.note) }
     var type by remember { mutableStateOf(transaction.type) }
-    var category by remember { mutableStateOf(transaction.category) }
+    var category by remember {
+        mutableStateOf(if (transaction.type == TransactionType.TRANSFER) transferCategory.name else transaction.category)
+    }
     var date by remember { mutableLongStateOf(transaction.date) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAmountKeypad by remember { mutableStateOf(false) }
@@ -72,12 +78,55 @@ fun EditTransactionDialog(
             if (result >= 0) amount = AmountExpressionEvaluator.formatForField(result)
         }
     }
-    
+
     val allCategories by viewModel.allCategories.collectAsState(initial = emptyList())
     val allAssets by viewModel.allAssets.collectAsState()
-    val currencySymbol = allAssets.firstOrNull { it.code == transaction.currency }?.symbol ?: "¥"
+    val currencySymbol = allAssets.firstOrNull { it.code == currency }?.symbol ?: "¥"
     val isRepayment = type == TransactionType.REPAYMENT
-    val categories = if (isRepayment) listOf(creditRepaymentCategory) else allCategories.filter { it.type == type }
+    val isTransfer = type == TransactionType.TRANSFER
+    val categories = entryCategoriesFor(type, allCategories)
+
+    // 与新增页一致：「还款/转账」默认落在还款，转账的币种跟随转出账户。
+    fun selectRepayment() {
+        type = TransactionType.REPAYMENT
+        category = creditRepaymentCategory.name
+        transferToAccountId = null
+        val selectedCredit = bankAccounts.firstOrNull {
+            it.account.id == bankAccountId && it.account.type == BankAccountType.CREDIT
+        }
+        bankAccountId = selectedCredit?.account?.id
+        selectedCredit?.let { currency = it.account.currency }
+    }
+
+    fun selectTransfer() {
+        type = TransactionType.TRANSFER
+        category = transferCategory.name
+        transferToAccountId = null
+        val source = bankAccounts.firstOrNull { it.account.id == bankAccountId }
+        if (source != null) currency = source.account.currency
+    }
+
+    fun selectTransferSource(id: Long?) {
+        val source = bankAccounts.firstOrNull { it.account.id == id }
+        val newCurrency = currencyAfterSourceSelection(currency, source)
+        bankAccountId = id
+        currency = newCurrency
+        transferToAccountId = destinationAfterSourceChange(id, transferToAccountId, bankAccounts, newCurrency)
+    }
+
+    fun selectExpenseOrIncome(entryType: TransactionType) {
+        type = entryType
+        category = allCategories.firstOrNull { it.type == entryType }?.name.orEmpty()
+        transferToAccountId = null
+        // 编辑弹窗不提供币种选择器：离开转账后恢复原账单币种，账户不匹配时回退原账户。
+        if (currency != transaction.currency) {
+            currency = transaction.currency
+            val current = bankAccounts.firstOrNull { it.account.id == bankAccountId }
+            if (current != null && current.account.currency != currency) {
+                bankAccountId = transaction.bankAccountId
+            }
+        }
+    }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = date)
@@ -108,19 +157,42 @@ fun EditTransactionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    transactionEntryTypes.forEach { (entryType, label) ->
+                    transactionPrimaryTypes.forEach { (entryType, label) ->
+                        val selected = if (entryType == TransactionType.REPAYMENT) isRepaymentOrTransfer(type) else type == entryType
                         FilterChip(
-                            selected = type == entryType,
+                            selected = selected,
                             onClick = {
-                                if (type != entryType) {
-                                    type = entryType
-                                    category = if (entryType == TransactionType.REPAYMENT) creditRepaymentCategory.name
-                                        else allCategories.firstOrNull { it.type == entryType }?.name.orEmpty()
+                                if (!selected) {
+                                    when (entryType) {
+                                        TransactionType.REPAYMENT -> selectRepayment()
+                                        TransactionType.TRANSFER -> selectTransfer()
+                                        else -> selectExpenseOrIncome(entryType)
+                                    }
                                 }
                             },
                             label = { Text(label) },
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                }
+                if (isRepaymentOrTransfer(type)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        repaymentTransferTypes.forEach { (entryType, label) ->
+                            val selected = type == entryType
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) {
+                                        if (entryType == TransactionType.REPAYMENT) selectRepayment() else selectTransfer()
+                                    }
+                                },
+                                label = { Text(label) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
 
@@ -183,12 +255,32 @@ fun EditTransactionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (bankAccounts.isNotEmpty() || bankAccountId != null || isRepayment) {
+                if (isTransfer) {
                     BankAccountPicker(
-                        bankAccounts.filter { it.account.currency == transaction.currency },
-                        transaction.currency, bankAccountId, type == TransactionType.INCOME,
+                        bankAccounts, currency, bankAccountId, false,
+                        transferSlot = TransferAccountSlot.SOURCE,
+                        onSelect = { id -> selectTransferSource(id) },
+                    )
+                    BankAccountPicker(
+                        bankAccounts, currency, transferToAccountId, false,
+                        transferSlot = TransferAccountSlot.DESTINATION,
+                        transferSourceId = bankAccountId,
+                        enabled = bankAccountId != null,
+                        onSelect = { transferToAccountId = it },
+                    )
+                    transferValidationError(bankAccounts, currency, bankAccountId, transferToAccountId)?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else if (bankAccounts.isNotEmpty() || bankAccountId != null || isRepayment) {
+                    BankAccountPicker(
+                        bankAccounts, currency, bankAccountId, type == TransactionType.INCOME,
                         repayment = isRepayment,
-                    ) { bankAccountId = it }
+                    ) { id ->
+                        bankAccountId = id
+                        if (isRepayment) bankAccounts.firstOrNull { it.account.id == id }?.let {
+                            currency = it.account.currency
+                        }
+                    }
                 }
                 val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                 OutlinedCard(
@@ -214,18 +306,24 @@ fun EditTransactionDialog(
             AppleDialogButton("取消", AppleDialogButtonStyle.CANCEL, onDismiss),
             AppleDialogButton("确认修改", AppleDialogButtonStyle.DEFAULT) {
                 val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
-                val validAccount = !isRepayment || bankAccounts.any {
-                    it.account.id == bankAccountId && it.account.type == BankAccountType.CREDIT &&
-                        it.account.currency == transaction.currency
+                val validAccount = when {
+                    isRepayment -> bankAccounts.any {
+                        it.account.id == bankAccountId && it.account.type == BankAccountType.CREDIT &&
+                            it.account.currency == currency
+                    }
+                    isTransfer -> isValidTransfer(bankAccounts, currency, bankAccountId, transferToAccountId)
+                    else -> true
                 }
                 if (amountDouble > 0 && category.isNotEmpty() && validAccount) {
                     onConfirm(transaction.copy(
                         amount = amountDouble,
                         note = note,
                         type = type,
-                        category = category,
+                        category = if (isTransfer) transferCategory.name else category,
                         date = date,
-                        bankAccountId = bankAccountId
+                        currency = currency,
+                        bankAccountId = bankAccountId,
+                        transferToAccountId = if (isTransfer) transferToAccountId else null
                     ))
                 }
             }

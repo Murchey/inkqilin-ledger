@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.inkqilin.ledger.data.AssetFlow
 import com.inkqilin.ledger.data.Transaction
+import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.UserAsset
 import java.io.BufferedWriter
 import java.io.OutputStreamWriter
@@ -41,13 +42,32 @@ object CsvExporter {
                 BufferedWriter(OutputStreamWriter(raw, Charsets.UTF_8), 1 shl 16).use { w ->
                     // BOM，方便 Excel 识别 UTF-8
                     w.write(0xFEFF)
+                    writeTransactionsCsv(w, transactions, assets, flows, bankAccounts, categories, onProgress)
+                }
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
 
+    /** 写入账单 CSV 主体（不含 UTF-8 BOM，由调用方负责）；纯文本逻辑，便于 JVM 单测直接回归。 */
+    internal fun writeTransactionsCsv(
+        w: BufferedWriter,
+        transactions: List<Transaction>,
+        assets: List<UserAsset> = emptyList(),
+        flows: List<AssetFlow> = emptyList(),
+        bankAccounts: List<com.inkqilin.ledger.data.BankAccountBalance> = emptyList(),
+        categories: List<com.inkqilin.ledger.data.Category> = emptyList(),
+        onProgress: ((Progress) -> Unit)? = null
+    ) {
                     val txCount = transactions.size
                     onProgress?.invoke(Progress(0f, "写入账单 $txCount 条…"))
 
                     val accountData = bankTransferPayloads(bankAccounts, transactions)
-                    // 表头
-                    w.write("日期,类型,分类,金额,币种,备注,UUID,支付账户,时间戳")
+                    // 表头：末尾追加「转入账户」；旧文件没有该列时导入按空处理。
+                    w.write("日期,类型,分类,金额,币种,备注,UUID,支付账户,时间戳,转入账户")
                     w.newLine()
 
                     // 按日期倒序，一次排序
@@ -67,7 +87,9 @@ object CsvExporter {
                         sb.append(csvField(tx.currency.ifBlank { "CNY" })).append(',')
                         sb.append(csvField(tx.note)).append(',')
                         sb.append(csvField(tx.uuid ?: "")).append(',')
-                        sb.append(csvField(accountData[tx.bankAccountId].orEmpty())).append(',').append(tx.date)
+                        sb.append(csvField(accountData[tx.bankAccountId].orEmpty())).append(',').append(tx.date).append(',')
+                        // 转入账户只在转账时携带；旧文件的第 10 列为空不会影响非转账账单。
+                        sb.append(csvField(if (tx.type == TransactionType.TRANSFER) accountData[tx.transferToAccountId].orEmpty() else ""))
                         w.write(sb.toString())
                         w.newLine()
 
@@ -129,13 +151,6 @@ object CsvExporter {
                         }
                     }
                     onProgress?.invoke(Progress(1f, "完成"))
-                }
-            }
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
     }
 
     /** CSV 字段转义：含逗号/引号/换行时加引号 */

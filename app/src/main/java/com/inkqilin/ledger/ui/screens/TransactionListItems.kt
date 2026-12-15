@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,8 @@ fun SwipeableTransactionItem(
     resolvedExpenseColor: Color? = null,
     resolvedDateText: String? = null,
     resolvedAmountText: String? = null,
+    /** 账户 ID → 展示名；由页面一次性从已加载账户列表解析，避免每行订阅账户表。 */
+    transferAccountLabels: Map<Long, String> = emptyMap(),
 ) {
     val density = LocalDensity.current
     val menuWidth = 120.dp
@@ -155,6 +158,7 @@ fun SwipeableTransactionItem(
                 resolvedExpenseColor = resolvedExpenseColor,
                 resolvedDateText = resolvedDateText,
                 resolvedAmountText = resolvedAmountText,
+                transferAccountLabels = transferAccountLabels,
             )
         }
     }
@@ -179,16 +183,19 @@ fun TransactionItem(
     resolvedExpenseColor: Color? = null,
     resolvedDateText: String? = null,
     resolvedAmountText: String? = null,
+    /** 账户 ID → 展示名；转账行据此显示「转出 → 转入」，未提供时退回分类名。 */
+    transferAccountLabels: Map<Long, String> = emptyMap(),
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val dateStr = resolvedDateText ?: remember(transaction.date, locale) {
         SimpleDateFormat("MM月dd日", locale).format(Date(transaction.date))
     }
     val amountText = resolvedAmountText ?: remember(transaction.amount, locale) { String.format(locale, "%.2f", transaction.amount) }
-    val icon = resolvedCategoryIcon ?: if (transaction.type == TransactionType.REPAYMENT) {
-        creditRepaymentCategory.icon
-    } else {
-        viewModel.allCategories.collectAsState().value.firstOrNull {
+    val icon = resolvedCategoryIcon ?: when (transaction.type) {
+        TransactionType.REPAYMENT -> creditRepaymentCategory.icon
+        // 转账是内置分类，不依赖分类表；避免每一行再订阅一次分类状态
+        TransactionType.TRANSFER -> transferCategory.icon
+        else -> viewModel.allCategories.collectAsState().value.firstOrNull {
             it.name == transaction.category && it.type == transaction.type
         }?.icon ?: "📋"
     }
@@ -204,12 +211,32 @@ fun TransactionItem(
     // 透明度低的场景由上层 SwipeableTransactionItem 的底衬透出背景图。
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = LiquidColors.of(isDark)
-    // 还款不计入收支，但作为信用卡余额回补以「+」和品牌色单独呈现，避免被看成收入或支出
+    val transferLabel = remember(transaction, transferAccountLabels) {
+        transferAccountsLabel(transaction, transferAccountLabels)
+    }
+    val displayTitle = if (transaction.type == TransactionType.TRANSFER) {
+        transferLabel ?: transaction.category.ifBlank { "转账" }
+    } else {
+        transaction.category
+    }
+    val typeBadge = when (transaction.type) {
+        TransactionType.REPAYMENT -> "还款"
+        TransactionType.TRANSFER -> "转账"
+        else -> null
+    }
+    val badgeColor = if (transaction.type == TransactionType.TRANSFER) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        palette.brand
+    }
+    // 还款不计入收支，但作为信用卡余额回补以「+」和品牌色单独呈现，避免被看成收入或支出；
+    // 转账只是账户间挪动，金额不带正负号并用中性色，避免被读成收入或支出。
     val amountStyle = transactionAmountStyle(
         type = transaction.type,
         incomeColor = incomeColor,
         expenseColor = expenseColor,
-        repaymentColor = palette.brand
+        repaymentColor = palette.brand,
+        transferColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     LiquidCard(
@@ -242,18 +269,21 @@ fun TransactionItem(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = transaction.category,
+                        text = displayTitle,
                         style = LiquidType.ListTitle,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (transaction.type == TransactionType.REPAYMENT) {
+                    if (typeBadge != null) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "还款",
+                            text = typeBadge,
                             style = LiquidType.Micro,
-                            color = palette.brand,
+                            color = badgeColor,
                             modifier = Modifier
-                                .background(palette.brand.copy(alpha = 0.14f), RoundedCornerShape(LiquidRadius.Xs))
+                                .background(badgeColor.copy(alpha = 0.14f), RoundedCornerShape(LiquidRadius.Xs))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
@@ -285,7 +315,36 @@ fun TransactionItem(
     }
 }
 
-/** 账单行的金额符号与颜色：还款用「+」和独立品牌色，与普通收入/支出区分。 */
+internal const val TransferUnknownAccountLabel = "未知账户"
+internal const val TransferLabelArrow = " → "
+
+/**
+ * 转账行的「转出 → 转入」描述。
+ * 账户名由调用方从已加载的账户列表一次性解析后传入；只缺一侧时用占位名，不猜方向。
+ * 非转账或两侧都查不到时返回 null，由调用方退回分类名。
+ */
+internal fun transferAccountsLabel(
+    transaction: Transaction,
+    accountLabels: Map<Long, String>,
+): String? {
+    if (transaction.type != TransactionType.TRANSFER) return null
+    val source = transaction.bankAccountId
+        ?.let { accountLabels[it] }
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    val destination = transaction.transferToAccountId
+        ?.let { accountLabels[it] }
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return when {
+        source != null && destination != null -> source + TransferLabelArrow + destination
+        source != null -> source + TransferLabelArrow + TransferUnknownAccountLabel
+        destination != null -> TransferUnknownAccountLabel + TransferLabelArrow + destination
+        else -> null
+    }
+}
+
+/** 账单行的金额符号与颜色：还款用「+」和独立品牌色，转账用无符号中性色，与收入/支出区分。 */
 internal data class TransactionAmountStyle(val sign: String, val color: Color)
 
 internal fun transactionAmountStyle(
@@ -293,8 +352,10 @@ internal fun transactionAmountStyle(
     incomeColor: Color,
     expenseColor: Color,
     repaymentColor: Color,
+    transferColor: Color = Color.Unspecified,
 ): TransactionAmountStyle = when (type) {
     TransactionType.INCOME -> TransactionAmountStyle("+", incomeColor)
     TransactionType.EXPENSE -> TransactionAmountStyle("-", expenseColor)
     TransactionType.REPAYMENT -> TransactionAmountStyle("+", repaymentColor)
+    TransactionType.TRANSFER -> TransactionAmountStyle("", transferColor)
 }

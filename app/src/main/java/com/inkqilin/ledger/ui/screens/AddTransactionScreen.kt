@@ -62,10 +62,17 @@ fun AddTransactionScreen(
 ) {
     var amount by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.amount?.toString() ?: "") }
     var note by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.note ?: "") }
+    val startsAsTransfer = existingTransaction?.type == TransactionType.TRANSFER ||
+        (existingTransaction == null && initialType == TransactionType.TRANSFER)
     var category by remember(existingTransaction?.id) {
-        mutableStateOf(existingTransaction?.category ?: initialCategory.ifBlank {
-            if (initialType == TransactionType.REPAYMENT) creditRepaymentCategory.name else ""
-        })
+        mutableStateOf(
+            when {
+                // 转账只使用内置分类，编辑已有转账时也归一化为「账户转账」。
+                startsAsTransfer -> transferCategory.name
+                existingTransaction != null -> existingTransaction.category
+                else -> initialCategory.ifBlank { defaultCategoryFor(initialType) }
+            }
+        )
     }
     var type by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.type ?: initialType) }
     var date by remember(existingTransaction?.id) { mutableLongStateOf(existingTransaction?.date ?: System.currentTimeMillis()) }
@@ -75,13 +82,23 @@ fun AddTransactionScreen(
     val scope = rememberCoroutineScope()
     val bankAccounts by viewModel.bankAccounts.collectAsState()
     var accountId by remember(existingTransaction?.id) { mutableStateOf(existingTransaction?.bankAccountId) }
+    var transferToAccountId by remember(existingTransaction?.id) {
+        mutableStateOf(existingTransaction?.takeIf { it.type == TransactionType.TRANSFER }?.transferToAccountId)
+    }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
 
     val allCategories by viewModel.allCategories.collectAsState(initial = emptyList())
     val isRepayment = type == TransactionType.REPAYMENT
-    val categories = if (isRepayment) listOf(creditRepaymentCategory) else allCategories.filter { it.type == type }
+    val isTransfer = type == TransactionType.TRANSFER
+    val categories = entryCategoriesFor(type, allCategories)
     val canRepay = bankAccounts.any { it.account.id == accountId && it.account.type == BankAccountType.CREDIT && it.account.currency == selectedCurrency }
+    val canTransfer = isTransfer && isValidTransfer(bankAccounts, selectedCurrency, accountId, transferToAccountId)
+    val transferError = if (isTransfer) {
+        transferValidationError(bankAccounts, selectedCurrency, accountId, transferToAccountId)
+    } else {
+        null
+    }
     val renQingEnabled by renQingViewModel.renQingEnabled.collectAsState()
     val allContacts by renQingViewModel.allContacts.collectAsState()
     val multiCurrencyEnabled by viewModel.multiCurrencyEnabled.collectAsState()
@@ -124,6 +141,35 @@ fun AddTransactionScreen(
         }
     }
 
+    // 「还款/转账」主类型默认落在还款：沿用原有还款账户/分类/币种联动。
+    fun selectRepayment() {
+        type = TransactionType.REPAYMENT
+        category = creditRepaymentCategory.name
+        transferToAccountId = null
+        val selectedCredit = bankAccounts.firstOrNull {
+            it.account.id == accountId && it.account.type == BankAccountType.CREDIT
+        }
+        accountId = selectedCredit?.account?.id
+        selectedCredit?.let { selectedCurrency = it.account.currency }
+    }
+
+    fun selectTransfer() {
+        type = TransactionType.TRANSFER
+        category = transferCategory.name
+        transferToAccountId = null
+        // 币种跟随转出账户（即使是已有账户或凭证）；转账不显示币种选择器。
+        val source = bankAccounts.firstOrNull { it.account.id == accountId }
+        if (source != null) selectedCurrency = source.account.currency
+    }
+
+    fun selectTransferSource(id: Long?) {
+        val source = bankAccounts.firstOrNull { it.account.id == id }
+        val newCurrency = currencyAfterSourceSelection(selectedCurrency, source)
+        accountId = id
+        selectedCurrency = newCurrency
+        transferToAccountId = destinationAfterSourceChange(id, transferToAccountId, bankAccounts, newCurrency)
+    }
+
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = date)
         AppleDatePickerDialog(
@@ -163,7 +209,7 @@ fun AddTransactionScreen(
             contentPadding = PaddingValues(bottom = navBarBottom + 32.dp)
         ) {
             item {
-                // 支出 / 收入分段控件：LiquidCard(Sm) 作外框，内部两等分可点区域
+                // 支出 / 收入 / 还款/转账 分段控件：LiquidCard(Sm) 作外框，内部等分可点区域
                 LiquidCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = LiquidSpace.PagePadding),
                     material = LiquidMaterial.Glass,
@@ -171,42 +217,77 @@ fun AddTransactionScreen(
                     contentPadding = 4.dp,
                     isDark = isDark
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        transactionEntryTypes.forEach { (t, label) ->
-                            val selected = type == t
-                            // 收支色沿用用户在设置里自定义的颜色（viewModel.incomeColor / expenseColor），不用 palette 固定色
-                            val accentColor = when (t) {
-                                TransactionType.EXPENSE -> expenseColor
-                                TransactionType.INCOME -> incomeColor
-                                TransactionType.REPAYMENT -> palette.brand
-                            }
-                            Box(
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent)
-                                    .clickable {
-                                        if (type != t) {
-                                            type = t
-                                            category = if (t == TransactionType.REPAYMENT) creditRepaymentCategory.name else ""
-                                            if (t == TransactionType.REPAYMENT) {
-                                                val selectedCredit = bankAccounts.firstOrNull {
-                                                    it.account.id == accountId && it.account.type == BankAccountType.CREDIT
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            transactionPrimaryTypes.forEach { (t, label) ->
+                                val selected = if (t == TransactionType.REPAYMENT) isRepaymentOrTransfer(type) else type == t
+                                // 收支色沿用用户在设置里自定义的颜色（viewModel.incomeColor / expenseColor），不用 palette 固定色
+                                val accentColor = when (t) {
+                                    TransactionType.EXPENSE -> expenseColor
+                                    TransactionType.INCOME -> incomeColor
+                                    TransactionType.REPAYMENT, TransactionType.TRANSFER -> palette.brand
+                                }
+                                Box(
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                                        .clickable {
+                                            if (!selected) {
+                                                when (t) {
+                                                    // 「还款/转账」入口默认选中还款。
+                                                    TransactionType.REPAYMENT -> selectRepayment()
+                                                    TransactionType.TRANSFER -> selectTransfer()
+                                                    else -> {
+                                                        type = t
+                                                        category = ""
+                                                        transferToAccountId = null
+                                                    }
                                                 }
-                                                accountId = selectedCredit?.account?.id
-                                                selectedCredit?.let { selectedCurrency = it.account.currency }
                                             }
-                                        }
-                                    }.padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
+                                        }.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        style = LiquidType.ListTitle
+                                    )
+                                }
+                            }
+                        }
+                        if (isRepaymentOrTransfer(type)) {
+                            // 次级选择：还款 / 转账。仅在「还款/转账」主类型下出现。
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = label,
-                                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    style = LiquidType.ListTitle
-                                )
+                                repaymentTransferTypes.forEach { (t, label) ->
+                                    val selected = type == t
+                                    Box(
+                                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (selected) palette.brand.copy(alpha = 0.18f)
+                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                            )
+                                            .clickable {
+                                                if (!selected) {
+                                                    if (t == TransactionType.REPAYMENT) selectRepayment() else selectTransfer()
+                                                }
+                                            }.padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) palette.brand else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            style = LiquidType.Chip
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -264,7 +345,36 @@ fun AddTransactionScreen(
                 }
             }
 
-            if (bankAccounts.isNotEmpty() || accountId != null || isRepayment) item(key = "payment_account") {
+            if (isTransfer) {
+                item(key = "transfer_accounts") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BankAccountPicker(
+                            bankAccounts, selectedCurrency, accountId, false,
+                            transferSlot = TransferAccountSlot.SOURCE,
+                            onSelect = { id -> selectTransferSource(id) },
+                        )
+                        BankAccountPicker(
+                            bankAccounts, selectedCurrency, transferToAccountId, false,
+                            transferSlot = TransferAccountSlot.DESTINATION,
+                            transferSourceId = accountId,
+                            enabled = accountId != null,
+                            onSelect = { id -> transferToAccountId = id },
+                        )
+                        transferError?.let { hint ->
+                            Text(
+                                text = hint,
+                                style = LiquidType.Caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (bankAccounts.isNotEmpty() || accountId != null || isRepayment) item(key = "payment_account") {
                 BankAccountPicker(
                     bankAccounts, selectedCurrency, accountId, type == TransactionType.INCOME,
                     Modifier.padding(horizontal = LiquidSpace.PagePadding, vertical = 8.dp),
@@ -308,7 +418,8 @@ fun AddTransactionScreen(
                 }
             }
 
-            if (!isRepayment && (multiCurrencyEnabled || selectedCurrency != "CNY") && allAssets.size > 1) {
+            // 还款/转账的币种由所选账户决定，不显示币种选择器（多币种关闭时同样允许）。
+            if (!isRepayment && !isTransfer && (multiCurrencyEnabled || selectedCurrency != "CNY") && allAssets.size > 1) {
                 item {
                     Spacer(modifier = Modifier.height(12.dp))
                     // 币种字段行：LiquidCard(Sm) 内的 Row + 原 FilterChip 列表
@@ -454,7 +565,7 @@ fun AddTransactionScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (!isRepayment) TextButton(onClick = { showAddCategoryDialog = true }) {
+                    if (!isRepayment && !isTransfer) TextButton(onClick = { showAddCategoryDialog = true }) {
                         Text("+ 新增", style = LiquidType.Chip, color = palette.brand)
                     }
                 }
@@ -474,7 +585,7 @@ fun AddTransactionScreen(
                 }
             }
 
-            if (renQingEnabled && !isRepayment) {
+            if (renQingEnabled && !isRepayment && !isTransfer) {
                 item {
                     Spacer(modifier = Modifier.height(12.dp))
                     // 人情字段行：LiquidCard(Sm) 内的 Row，右侧仍是原来的 Checkbox
@@ -562,16 +673,32 @@ fun AddTransactionScreen(
                 val saveShape = remember { RoundedCornerShape(26.dp) }
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = LiquidSpace.PagePadding)) }
                 Button(
-                    enabled = !saving && (!isRepayment || canRepay),
+                    enabled = !saving && when {
+                        isRepayment -> canRepay
+                        isTransfer -> canTransfer
+                        else -> true
+                    },
                     onClick = {
                         val amountDouble = AmountExpressionEvaluator.evaluate(amount) ?: 0.0
-                        if (amountDouble > 0 && category.isNotEmpty()) {
+                        // 保存前再做一次转账校验：转入账户必填、与转出不同且同币种。
+                        val currentTransferError = if (isTransfer) {
+                            transferValidationError(bankAccounts, selectedCurrency, accountId, transferToAccountId)
+                        } else {
+                            null
+                        }
+                        if (currentTransferError != null) {
+                            saveError = currentTransferError
+                        } else if (amountDouble > 0 && category.isNotEmpty()) {
+                            val savedCategory = if (isTransfer) transferCategory.name else category
+                            val savedDestination = if (isTransfer) transferToAccountId else null
                             val savedTransaction = existingTransaction?.copy(
-                                amount = amountDouble, category = category, note = note,
-                                date = date, type = type, currency = selectedCurrency, bankAccountId = accountId
+                                amount = amountDouble, category = savedCategory, note = note,
+                                date = date, type = type, currency = selectedCurrency, bankAccountId = accountId,
+                                transferToAccountId = savedDestination
                             ) ?: Transaction(
-                                amount = amountDouble, category = category, note = note,
-                                date = date, type = type, currency = selectedCurrency, bankAccountId = accountId
+                                amount = amountDouble, category = savedCategory, note = note,
+                                date = date, type = type, currency = selectedCurrency, bankAccountId = accountId,
+                                transferToAccountId = savedDestination
                             )
                             saving = true
                             saveError = null
@@ -581,7 +708,7 @@ fun AddTransactionScreen(
                                     if (note.isNotBlank()) {
                                         viewModel.addRecentNote(note)
                                     }
-                                    if (!isRepayment && syncToRenQing && existingTransaction == null) {
+                                    if (!isRepayment && !isTransfer && syncToRenQing && existingTransaction == null) {
                                         renQingViewModel.addRenQingEventFromTransaction(
                                             amountDouble, type, category, note, date,
                                             contactId = selectedContact?.id ?: 0,

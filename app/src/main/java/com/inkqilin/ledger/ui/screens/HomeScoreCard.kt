@@ -59,16 +59,18 @@ internal fun FinancialScoreCard(
 
     val savingsRate = if (income > 0) ((income - expense) / income * 100).coerceIn(0.0, 100.0) else 0.0
     val budgetUsage = if (monthlyBudget > 0) (budgetExpense / monthlyBudget * 100).coerceIn(0.0, 200.0) else -1.0
-    val categoryCount = transactions.filter { it.type == TransactionType.EXPENSE }.map { it.category }.distinct().size
-    val avgDailyExpense = if (transactions.isNotEmpty()) {
-        val days = transactions.map {
+    // 转账只是账户间挪动：不增加消费类别、不把转账日算成消费日，也不虚增评分里的账单笔数
+    val scoredTransactions = transactions.filter { it.type != TransactionType.TRANSFER }
+    val categoryCount = scoredTransactions.filter { it.type == TransactionType.EXPENSE }.map { it.category }.distinct().size
+    val avgDailyExpense = if (scoredTransactions.isNotEmpty()) {
+        val days = scoredTransactions.map {
             val cal = Calendar.getInstance().apply { timeInMillis = it.date }
             cal.get(Calendar.DAY_OF_YEAR)
         }.distinct().size.coerceAtLeast(1)
         expense / days
     } else 0.0
 
-    val score = CalculateFinancialScore(savingsRate, budgetUsage, avgDailyExpense, transactions.size)
+    val score = CalculateFinancialScore(savingsRate, budgetUsage, avgDailyExpense, scoredTransactions.size)
     val scoreColor = when {
         score >= 80 -> Color(0xFF4CAF50)
         score >= 60 -> Color(0xFFFF9800)

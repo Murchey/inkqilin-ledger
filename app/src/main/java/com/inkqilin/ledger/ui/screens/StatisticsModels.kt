@@ -139,6 +139,11 @@ internal data class StatisticsDetailFilter(
     val unlinkedOnly: Boolean = false,
 )
 
+/** 分类明细路由里的类型文本（含 TRANSFER）解析为枚举；未知值保持原有的支出回退。 */
+internal fun parseStatisticsCategoryTransactionType(rawType: String): TransactionType =
+    TransactionType.entries.firstOrNull { it.name.equals(rawType.trim(), ignoreCase = true) }
+        ?: TransactionType.EXPENSE
+
 /** 生成分类明细路由；日期区间已经按当前细分（月/周）收敛。 */
 internal fun statisticsCategoryDetailRoute(
     categoryName: String,

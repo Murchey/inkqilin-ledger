@@ -12,9 +12,10 @@ internal fun transactionTypeLabel(type: TransactionType): String = when (type) {
     TransactionType.EXPENSE -> "支出"
     TransactionType.INCOME -> "收入"
     TransactionType.REPAYMENT -> "还款"
+    TransactionType.TRANSFER -> "转账"
 }
 
-/** 解析旧文件的 收入/支出 以及新文件的 还款（也兼容枚举名，忽略大小写）。 */
+/** 解析旧文件的 收入/支出 以及新文件的 还款/转账（也兼容枚举名，忽略大小写）。 */
 internal fun parseTransactionType(raw: String): TransactionType? {
     val value = raw.trim()
     if (value.isEmpty()) return null
@@ -22,19 +23,39 @@ internal fun parseTransactionType(raw: String): TransactionType? {
         "支出" -> TransactionType.EXPENSE
         "收入" -> TransactionType.INCOME
         "还款" -> TransactionType.REPAYMENT
+        "转账" -> TransactionType.TRANSFER
         else -> null
     }
 }
 
 /**
  * 还原账户期初余额：导出时账户余额与账单是一起快照的，因此按当前余额减掉这批账单对余额的净影响。
- * 与 DAO 一致：只有支出是负向，收入与还款（信用卡还款会减少欠款/增加卡余额）都是正向。
+ * 转账同时计入转出方（负向）与转入方（正向）；即使源账户已删除只剩转入链接，也要计入转入方，
+ * 否则导出后再导入会丢失该账户的期初余额。
+ *
+ * 先按交易预计算每个账户的净影响再生成 payload（O(transactions + accounts)），
+ * 并保持与 DAO 相同的口径：只有币种与账户一致的交易计入该账户。
  */
 internal fun bankTransferPayloads(accounts: List<BankAccountBalance>, transactions: List<Transaction>): Map<Long, String> {
-    val changes = transactions.groupBy { it.bankAccountId }
+    val currencyByAccount = HashMap<Long, String>(accounts.size)
+    accounts.forEach { currencyByAccount[it.account.id] = it.account.currency }
+    val netByAccount = HashMap<Long, Double>()
+    fun addNetEffect(accountId: Long?, currency: String, effect: Double) {
+        if (accountId == null || currencyByAccount[accountId] != currency) return
+        netByAccount[accountId] = (netByAccount[accountId] ?: 0.0) + effect
+    }
+    for (tx in transactions) {
+        // 支出与转账的转出方为负向；收入、还款为正向。
+        val sourceEffect = if (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.TRANSFER) {
+            -tx.amount
+        } else {
+            tx.amount
+        }
+        addNetEffect(tx.bankAccountId, tx.currency, sourceEffect)
+        if (tx.type == TransactionType.TRANSFER) addNetEffect(tx.transferToAccountId, tx.currency, tx.amount)
+    }
     return accounts.associate { row ->
-        val net = changes[row.account.id].orEmpty().filter { it.currency == row.account.currency }
-            .sumOf { if (it.type == TransactionType.EXPENSE) -it.amount else it.amount }
+        val net = netByAccount[row.account.id] ?: 0.0
         row.account.id to encodeBankAccount(row.account.copy(openingBalance = row.balance - net))
     }
 }

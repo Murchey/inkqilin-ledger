@@ -12,6 +12,58 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class BankAccountLedgerTest {
+    @Test fun transferTracksBothBalancesAsOneRecordAndReversesWhenDeleted() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            val bank = db.bankAccountDao()
+            val dao = db.transactionDao()
+            val repository = TransactionRepository(dao, db)
+            val from = bank.insert(BankAccount(name = "转出卡", bankName = "", openingBalance = 1000.0))
+            val to = bank.insert(BankAccount(name = "转入卡", bankName = "", openingBalance = 200.0))
+            val other = bank.insert(BankAccount(name = "美元卡", bankName = "", currency = "USD", openingBalance = 0.0))
+            val transfer = Transaction(
+                amount = 100.0, category = "账户转账", note = "", date = 1L,
+                type = TransactionType.TRANSFER, bankAccountId = from, transferToAccountId = to, uuid = "transfer-once",
+            )
+            suspend fun balances() = bank.balances().first().associate { it.account.id to it.balance }
+            repository.saveManual(transfer, false)
+            repository.saveManual(transfer, false)
+            val saved = dao.getAllTransactions().first().single()
+            assertEquals(900.0, balances().getValue(from), 0.0)
+            assertEquals(300.0, balances().getValue(to), 0.0)
+            assertEquals(0.0, dao.getTotalIncome().first() ?: 0.0, 0.0)
+            assertEquals(0.0, dao.getTotalExpense().first() ?: 0.0, 0.0)
+
+            repository.saveManual(saved.copy(amount = 150.0), true)
+            assertEquals(850.0, balances().getValue(from), 0.0)
+            assertEquals(350.0, balances().getValue(to), 0.0)
+            repository.saveManual(saved.copy(type = TransactionType.EXPENSE, transferToAccountId = null), true)
+            assertEquals(900.0, balances().getValue(from), 0.0)
+            assertEquals(200.0, balances().getValue(to), 0.0)
+            repository.saveManual(saved.copy(amount = 150.0), true)
+            bank.saveBalance(checkNotNull(bank.find(to)), 400.0)
+            assertEquals(250.0, checkNotNull(bank.find(to)).openingBalance, 0.0)
+            repository.deleteTransaction(saved)
+            assertEquals(1000.0, balances().getValue(from), 0.0)
+            assertEquals(250.0, balances().getValue(to), 0.0)
+
+            for (invalidDestination in listOf(null, from, other, Long.MAX_VALUE)) {
+                try {
+                    repository.saveManual(transfer.copy(transferToAccountId = invalidDestination), false)
+                    fail("Invalid transfer destination must be rejected")
+                } catch (_: IllegalArgumentException) { }
+            }
+            assertTrue(dao.getAllTransactions().first().isEmpty())
+            repository.saveManual(transfer, false)
+            bank.deleteAccount(from)
+            assertNull(dao.getAllTransactions().first().single().bankAccountId)
+            assertEquals(to, dao.getAllTransactions().first().single().transferToAccountId)
+            assertEquals(350.0, balances().getValue(to), 0.0)
+            bank.deleteAccount(to)
+            assertNull(dao.getAllTransactions().first().single().transferToAccountId)
+        } finally { db.close() }
+    }
+
     @Test fun creditRepaymentsReduceDebtAndRemainOutsideIncomeExpenseTotals() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
         try {

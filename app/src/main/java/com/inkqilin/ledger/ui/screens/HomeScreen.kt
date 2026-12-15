@@ -98,6 +98,8 @@ fun HomeScreen(
     val defaultAsset = remember(allAssets) { allAssets.firstOrNull { it.isDefault } }
     val categoryIcons = remember(allCategories) { allCategories.associate { (it.name to it.type) to it.icon } }
     val currencySymbols = remember(allAssets) { allAssets.associate { it.code to it.symbol } }
+    // 转账行的「转出 → 转入」复用已加载的账户列表一次性解析，不在每个行项目里订阅账户表
+    val transferAccountLabels = remember(bankAccounts) { bankAccountLabels(bankAccounts) }
 
     // 预算口径：金额与统计都固定取“当前记账月 + 默认资产币种”，不跟随首页月份选择器，也不做汇率换算。
 
@@ -578,10 +580,15 @@ fun HomeScreen(
                                     resolvedDateText = homeData.transactionText[transaction.id]?.date,
                                     resolvedAmountText = homeData.transactionText[transaction.id]?.amount,
                                     resolvedCategoryIcon = categoryIcons[transaction.category to transaction.type]
-                                        ?: if (transaction.type == TransactionType.REPAYMENT) creditRepaymentCategory.icon else "📋",
+                                        ?: when (transaction.type) {
+                                            TransactionType.REPAYMENT -> creditRepaymentCategory.icon
+                                            TransactionType.TRANSFER -> transferCategory.icon
+                                            else -> "📋"
+                                        },
                                     resolvedCurrencySymbol = currencySymbols[transaction.currency] ?: "¥",
                                     resolvedIncomeColor = incomeColor,
-                                    resolvedExpenseColor = expenseColor
+                                    resolvedExpenseColor = expenseColor,
+                                    transferAccountLabels = transferAccountLabels
                                 )
                             }
                         }

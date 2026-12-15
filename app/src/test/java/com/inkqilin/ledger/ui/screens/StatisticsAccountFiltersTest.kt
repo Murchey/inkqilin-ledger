@@ -54,15 +54,17 @@ class StatisticsAccountFiltersTest {
         currency: String = "CNY",
         bankAccountId: Long? = null,
         date: Long = local(2026, Calendar.DECEMBER, 1, 12),
+        transferToAccountId: Long? = null,
     ): Transaction = Transaction(
         id = id,
         amount = amount,
-        category = "餐饮",
+        category = if (type == TransactionType.TRANSFER) "账户转账" else "餐饮",
         note = "",
         date = date,
         type = type,
         currency = currency,
         bankAccountId = bankAccountId,
+        transferToAccountId = transferToAccountId,
     )
 
     private fun account(
@@ -96,6 +98,60 @@ class StatisticsAccountFiltersTest {
         assertEquals(listOf(1L, 2L, 3L), filterByStatisticsAccountScope(all, StatisticsAccountScope.All).map { it.id })
         assertEquals(listOf(1L), filterByStatisticsAccountScope(all, StatisticsAccountScope.Account(1)).map { it.id })
         assertEquals(listOf(3L), filterByStatisticsAccountScope(all, StatisticsAccountScope.Unlinked).map { it.id })
+    }
+
+    @Test
+    fun filterByAccountScope_includesTransferOnBothSourceAndDestinationSides() {
+        val rows = listOf(
+            tx(10, 100.0, type = TransactionType.TRANSFER, bankAccountId = 1, transferToAccountId = 2),
+            // 转出账户已删除但仍有转入账户：不算未关联，仍属于转入账户
+            tx(11, 50.0, type = TransactionType.TRANSFER, bankAccountId = null, transferToAccountId = 2),
+            tx(12, 30.0, bankAccountId = null),
+            tx(13, 20.0, type = TransactionType.EXPENSE, bankAccountId = 1),
+        )
+
+        assertEquals(
+            listOf(10L, 13L),
+            filterByStatisticsAccountScope(rows, StatisticsAccountScope.Account(1)).map { it.id }
+        )
+        assertEquals(
+            listOf(10L, 11L),
+            filterByStatisticsAccountScope(rows, StatisticsAccountScope.Account(2)).map { it.id }
+        )
+        assertEquals(
+            listOf(12L),
+            filterByStatisticsAccountScope(rows, StatisticsAccountScope.Unlinked).map { it.id }
+        )
+        assertEquals(listOf(10L, 11L, 12L, 13L), filterByStatisticsAccountScope(rows, StatisticsAccountScope.All).map { it.id })
+    }
+
+    @Test
+    fun filterStatisticsTransactions_matchesBothSidesOfTransferWithoutBreakingType() {
+        val transfers = listOf(
+            tx(1, 100.0, type = TransactionType.TRANSFER, bankAccountId = 1, transferToAccountId = 2),
+            tx(2, 50.0, type = TransactionType.TRANSFER, bankAccountId = 3, transferToAccountId = 1),
+            tx(3, 10.0, type = TransactionType.TRANSFER, currency = "USD", bankAccountId = 1, transferToAccountId = 2),
+            tx(4, 10.0, type = TransactionType.EXPENSE, bankAccountId = 1),
+        )
+
+        assertEquals(
+            listOf(1L, 2L),
+            filterStatisticsTransactions(
+                transfers, range, StatisticsAccountScope.Account(1), "CNY", TransactionType.TRANSFER
+            ).map { it.id }
+        )
+        assertEquals(
+            listOf(1L),
+            filterStatisticsTransactions(
+                transfers, range, StatisticsAccountScope.Account(2), "CNY", TransactionType.TRANSFER
+            ).map { it.id }
+        )
+        assertEquals(
+            emptyList<Long>(),
+            filterStatisticsTransactions(
+                transfers, range, StatisticsAccountScope.Account(2), "CNY", TransactionType.EXPENSE
+            ).map { it.id }
+        )
     }
 
     @Test
@@ -333,5 +389,21 @@ class StatisticsAccountFiltersTest {
         assertTrue(unlinked.contains("currency=CNY"))
         assertTrue(unlinked.contains("unlinked=true"))
         assertFalse(unlinked.contains("bankAccountId="))
+    }
+
+    @Test
+    fun categoryDetailRoute_recognizesTransferType() {
+        val route = statisticsCategoryDetailRoute(
+            categoryName = "账户转账",
+            type = TransactionType.TRANSFER,
+            range = range,
+            filter = StatisticsDetailFilter(currencyCode = "CNY", bankAccountId = 2L),
+        )
+        assertTrue(route.startsWith("category_transactions/账户转账/TRANSFER?"))
+        assertTrue(route.contains("bankAccountId=2"))
+
+        assertEquals(TransactionType.TRANSFER, parseStatisticsCategoryTransactionType("TRANSFER"))
+        assertEquals(TransactionType.TRANSFER, parseStatisticsCategoryTransactionType(" transfer "))
+        assertEquals(TransactionType.EXPENSE, parseStatisticsCategoryTransactionType("unknown"))
     }
 }

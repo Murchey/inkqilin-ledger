@@ -5,6 +5,7 @@ import android.net.Uri
 import com.inkqilin.ledger.data.BankAccount
 import com.inkqilin.ledger.data.Category
 import com.inkqilin.ledger.data.Transaction
+import com.inkqilin.ledger.data.TransactionType
 
 /** 旧版账单导入 API 复用当前文件解析器，保留新旧表格字段。 */
 object ExcelImporter {
@@ -12,7 +13,10 @@ object ExcelImporter {
         val transactions: List<Transaction>,
         val newCategories: List<Category>,
         val bankAccounts: List<BankAccount> = emptyList(),
+        /** 每条账单的转出/支付账户（按账单下标）。 */
         val linkedAccounts: Map<Int, BankAccount> = emptyMap(),
+        /** 转账账单的转入账户（按账单下标）；非转账或旧文件没有转入账户时为空。 */
+        val linkedTransferAccounts: Map<Int, BankAccount> = emptyMap(),
     )
 
     fun importTransactionsFromUri(
@@ -34,6 +38,9 @@ object ExcelImporter {
             categories.filter { (it.name to it.type) !in existing },
             result.bankAccounts,
             result.bills.mapIndexedNotNull { index, bill -> bill.bankAccount?.let { index to it } }.toMap(),
+            result.bills.mapIndexedNotNull { index, bill ->
+                if (bill.type == TransactionType.TRANSFER) bill.transferToAccount?.let { index to it } else null
+            }.toMap(),
         )
     }
 }
