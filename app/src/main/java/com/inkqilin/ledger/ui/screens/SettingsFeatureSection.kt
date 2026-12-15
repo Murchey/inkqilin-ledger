@@ -101,7 +101,20 @@ internal fun SettingsFeatureSection(
                         modifier = Modifier.heightIn(min = 56.dp),
                         colors = settingsListItemColors()
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = com.inkqilin.ledger.ui.theme.Space.PageHorizontal))
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = Space.PageHorizontal))
+                    ListItem(
+                        headlineContent = { Text("OCR账单识别", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+                        supportingContent = { Text("通过 AI 识别图片账单并批量导入", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        trailingContent = {
+                            Switch(
+                                checked = ocrEnabled,
+                                onCheckedChange = { viewModel.setOcrEnabled(it) }
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 56.dp),
+                        colors = settingsListItemColors()
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = Space.PageHorizontal))
                     AutoRecordSettings(
                         autoRecordEnabled = autoRecordEnabled,
                         harmonyCompatMode = harmonyCompatMode,
@@ -371,7 +384,7 @@ internal fun SettingsFeatureSection(
 
         SettingsSectionHeader(
             title = "实验室功能",
-            summary = if (autoRecordEnabled || ocrEnabled || albumEnabled) "部分功能已启用" else "未启用实验室功能",
+            summary = "系统通知测试",
             expanded = expand("lab"),
             onClick = { viewModel.toggleSettingsExpand("lab") }
         )
@@ -391,20 +404,6 @@ internal fun SettingsFeatureSection(
                     modifier = Modifier.heightIn(min = 56.dp),
                     colors = settingsListItemColors()
                 )
-                Spacer(modifier = Modifier.height(0.5.dp))
-                ListItem(
-                    headlineContent = { Text("OCR账单识别", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
-                    supportingContent = { Text("通过 AI 识别图片账单并批量导入", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    trailingContent = {
-                        Switch(
-                            checked = ocrEnabled,
-                            onCheckedChange = { viewModel.setOcrEnabled(it) }
-                        )
-                    },
-                    modifier = Modifier.heightIn(min = 56.dp),
-                    colors = settingsListItemColors()
-                )
-
             }
         }
     }
