@@ -2,6 +2,7 @@ package com.inkqilin.ledger.util
 
 import android.content.Context
 import com.inkqilin.ledger.service.AiApiMode
+import com.inkqilin.ledger.widget.WidgetUpdater
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -709,6 +710,7 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
         context.dataStore.edit { preferences ->
             preferences[THEME_KEY] = mode.name
         }
+        WidgetUpdater.refreshAll(context)
     }
 
     suspend fun setIncomeColor(color: String) {

@@ -27,6 +27,7 @@ import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import com.inkqilin.ledger.data.repository.LedgerRepositories
 import com.inkqilin.ledger.util.ThemeManager
+import com.inkqilin.ledger.util.ThemeMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -145,6 +146,68 @@ class OverviewWidgetRenderingTest {
             adoptedShellPermission = false
         }
         if (evidence.isNotEmpty()) Log.i(TAG, evidence.toString())
+    }
+
+    @Test
+    fun allWidgetTypesRefreshImmediatelyAfterThemeSave() {
+        val originalTheme = runBlocking { theme.themeMode.first() }
+        val labelIds = listOf(R.id.ov_balance, R.id.q1_label, R.id.calc1_label)
+        try {
+            WidgetUpdater.PROVIDERS.forEachIndexed { index, provider ->
+                providerComponent = ComponentName(context, provider)
+                val info = manager.getInstalledProvidersForPackage(context.packageName, Process.myUserHandle())
+                    .first { it.provider == providerComponent }
+                val widgetHost = AppWidgetHost(context, HOST_ID)
+                host = widgetHost
+                appWidgetId = widgetHost.allocateAppWidgetId()
+                try {
+                    instrumentation.runOnMainSync {
+                        hostView = widgetHost.createView(context, appWidgetId, info)
+                    }
+                    bindOverviewWidget(info)
+                    assertTrue(waitForTestThread("绑定主题测试小组件", 5_000L) {
+                        manager.getAppWidgetInfo(appWidgetId)?.provider == providerComponent
+                    })
+                    instrumentation.runOnMainSync { widgetHost.startListening() }
+                    listOf(110, 250).forEach { size ->
+                        setWidgetSize(size, size)
+                        listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.AUTO).forEach { mode ->
+                            runBlocking { theme.setThemeMode(mode) }
+                            val expected = WidgetUtils.textColor(WidgetUtils.isDark(context, mode))
+                            // No refresh request here: saving the preference must trigger the real broadcast.
+                            assertTrue("主题保存后未刷新 provider=$provider size=$size mode=$mode",
+                                waitForHostView("主题保存自动刷新", 5_000L) {
+                                    hostView?.findViewById<TextView>(labelIds[index])?.currentTextColor == expected
+                                })
+                        }
+                    }
+                } finally {
+                    widgetHost.deleteAppWidgetId(appWidgetId)
+                    instrumentation.runOnMainSync { widgetHost.stopListening() }
+                    widgetHost.deleteHost()
+                    appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                    hostView = null
+                    host = null
+                }
+            }
+        } finally {
+            runBlocking { theme.setThemeMode(originalTheme) }
+        }
+    }
+
+    @Test
+    fun explicitWidgetThemeOverridesSystemAndAutoFollowsIt() {
+        listOf(false, true).forEach { systemDark ->
+            val configuration = android.content.res.Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (systemDark) android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    else android.content.res.Configuration.UI_MODE_NIGHT_NO
+            }
+            val configured = context.createConfigurationContext(configuration)
+            assertEquals(false, WidgetUtils.isDark(configured, ThemeMode.LIGHT))
+            assertEquals(true, WidgetUtils.isDark(configured, ThemeMode.DARK))
+            assertEquals(systemDark, WidgetUtils.isDark(configured, ThemeMode.AUTO))
+        }
     }
 
     @Test

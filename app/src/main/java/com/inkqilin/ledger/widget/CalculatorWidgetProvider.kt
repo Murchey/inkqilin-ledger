@@ -29,7 +29,7 @@ class CalculatorWidgetProvider : BaseLedgerWidgetProvider() {
         manager: AppWidgetManager,
         appWidgetId: Int
     ) {
-        val dark = WidgetUtils.isDark(context)
+        val dark = WidgetUtils.isDark(context, theme.themeMode.first())
         val textColor = WidgetUtils.textColor(dark)
 
         val (w, h) = widgetSize(manager, appWidgetId)
@@ -70,6 +70,7 @@ class CalculatorWidgetProvider : BaseLedgerWidgetProvider() {
         }
 
         for (i in list.indices) {
+            rv.setInt(containers[i], "setBackgroundResource", if (dark) R.drawable.widget_btn_bg_night else R.drawable.widget_btn_bg)
             val e = list[i]
             rv.setTextViewText(icons[i], e.icon)
             rv.setTextViewText(labels[i], e.name)

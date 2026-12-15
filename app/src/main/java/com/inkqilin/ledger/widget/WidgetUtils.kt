@@ -3,6 +3,7 @@ package com.inkqilin.ledger.widget
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import com.inkqilin.ledger.util.ThemeMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,9 +31,12 @@ object WidgetUtils {
     const val DARK_TEXT = 0xFFF2F2F7.toInt()
     const val DARK_SUB = 0xFF9B9BA3.toInt()
 
-    fun isDark(context: Context): Boolean =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+    fun isDark(context: Context, mode: ThemeMode = ThemeMode.AUTO): Boolean = when (mode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.AUTO -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
+    }
 
     fun textColor(dark: Boolean): Int = if (dark) DARK_TEXT else LIGHT_TEXT
     fun subColor(dark: Boolean): Int = if (dark) DARK_SUB else LIGHT_SUB

@@ -33,7 +33,7 @@ class QuickRecordWidgetProvider : BaseLedgerWidgetProvider() {
         val others = cats.filter { it.name !in recentNames && it.name !in quickNames }
         val slots = (recentCats + quickCats + others).distinctBy { it.name }.take(6)
 
-        val dark = WidgetUtils.isDark(context)
+        val dark = WidgetUtils.isDark(context, theme.themeMode.first())
         val textColor = WidgetUtils.textColor(dark)
         val subColor = WidgetUtils.subColor(dark)
 
@@ -66,6 +66,7 @@ class QuickRecordWidgetProvider : BaseLedgerWidgetProvider() {
         }
 
         for (i in containers.indices) {
+            rv.setInt(containers[i], "setBackgroundResource", if (dark) R.drawable.widget_btn_bg_night else R.drawable.widget_btn_bg)
             val container = containers[i]
             val isLast = i == containers.size - 1
             // 底色交给布局的 tile drawable，不再用主题色 tint

@@ -44,7 +44,7 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
         val overdueCount = bills.count { it.nextTriggerDate < now }
         val dueSoonCount = bills.count { it.nextTriggerDate >= now && it.nextTriggerDate <= now + 7L * 86_400_000L }
 
-        val dark = WidgetUtils.isDark(context)
+        val dark = WidgetUtils.isDark(context, theme.themeMode.first())
         val textColor = WidgetUtils.textColor(dark)
         val subColor = WidgetUtils.subColor(dark)
         val incomeColor = if (dark) WidgetUtils.INCOME_DARK else WidgetUtils.INCOME_LIGHT
@@ -62,6 +62,19 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
             R.id.overview_root, "setBackgroundResource",
             if (dark) R.drawable.widget_card_night else R.drawable.widget_card
         )
+        val chipBackground = if (dark) R.drawable.widget_chip_bg_night else R.drawable.widget_chip_bg
+        rv.setInt(R.id.ov_month, "setBackgroundResource", chipBackground)
+        rv.setInt(R.id.ov_add_btn, "setBackgroundResource", if (dark) R.drawable.widget_primary_btn_night else R.drawable.widget_primary_btn)
+        if (big) {
+            rv.setInt(R.id.ov_income_panel, "setBackgroundResource", chipBackground)
+            rv.setInt(R.id.ov_expense_panel, "setBackgroundResource", chipBackground)
+            rv.setInt(R.id.ov_cycle_btn, "setBackgroundResource", chipBackground)
+            rv.setTextColor(R.id.ov_income_label, subColor)
+            rv.setTextColor(R.id.ov_expense_label, subColor)
+            rv.setTextColor(R.id.ov_budget_label, subColor)
+            rv.setColorStateList(R.id.ov_budget_progress, "setProgressBackgroundTintList",
+                ColorStateList.valueOf(if (dark) 0xFF34353C.toInt() else 0xFFE8E8ED.toInt()))
+        }
         rv.setTextViewText(R.id.ov_title, "墨麒麟记账")
         rv.setTextColor(R.id.ov_title, subColor)
         rv.setTextViewText(
@@ -168,8 +181,7 @@ class OverviewWidgetProvider : BaseLedgerWidgetProvider() {
      * - 百分比沿用首页 [CalculateBudgetSnapshot] 的口径，超支时保留真实值（可 > 100），
      *   不再截断到 100，否则桌面永远看不出超支了多少；
      * - 进度条仍只有 0..100 的有效区间，故单独给 [progressValue] 做封顶；
-     * - 币种写进同一行的百分比文案（布局里「预算」标签没有 id，RemoteViews 改不到），
-     *   让「预算」这一行的币种与首页预算卡一致。
+     * - 币种写进同一行的百分比文案，让「预算」这一行的币种与首页预算卡一致。
      */
     internal data class BudgetDisplay(
         val percentText: String,
