@@ -5,6 +5,7 @@ import android.net.Uri
 import com.inkqilin.ledger.data.TransactionType
 import org.apache.poi.ss.usermodel.Cell
 import org.apache.poi.ss.usermodel.DateUtil
+import org.apache.poi.ss.usermodel.Sheet
 import org.apache.poi.ss.usermodel.WorkbookFactory
 import java.nio.charset.Charset
 import java.text.SimpleDateFormat
@@ -73,6 +74,10 @@ object BillImporter {
         "信用卡还款" to "其他", "充值" to "其他", "提现" to "其他"
     )
 
+    /** 已关闭或已全额退款的账单不应导入，避免把退款记录记成收支（Issue #1）。 */
+    private val alipayExcludedStatuses = setOf("交易关闭")
+    private val wechatExcludedStatuses = setOf("已全额退款")
+
     private val alipayDateFmt = SimpleDateFormat("yyyy/M/d HH:mm", Locale.getDefault())
     private val alipayDateFmt2 = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
     private val wechatDateFmts = listOf(
@@ -134,6 +139,8 @@ object BillImporter {
             val typeStr = layout.value(fields, layout.type).trim()
             val amountStr = layout.value(fields, layout.amount).trim()
                 .replace("¥", "").replace("￥", "").replace(",", "").trim()
+            val statusStr = layout.value(fields, layout.status).trim()
+            if (statusStr in alipayExcludedStatuses) continue
 
             val type = parseTransactionType(typeStr) ?: continue
 
@@ -157,13 +164,14 @@ object BillImporter {
         val description: Int,
         val type: Int,
         val amount: Int,
+        val status: Int,
     ) {
         fun value(fields: List<String>, index: Int): String =
             if (index >= 0) fields.getOrElse(index) { "" } else ""
 
         companion object {
             /** 旧版（12 列）：交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,... */
-            private val LEGACY = AlipayColumns(0, 1, 4, 5, 6)
+            private val LEGACY = AlipayColumns(0, 1, 4, 5, 6, 8)
 
             fun fromHeader(header: List<String>): AlipayColumns {
                 val names = header.map { it.trim().replace("\uFEFF", "") }
@@ -177,6 +185,7 @@ object BillImporter {
                     description = description,
                     type = type,
                     amount = amount,
+                    status = names.indexOfFirst { it == "交易状态" },
                 )
             }
         }
@@ -310,37 +319,46 @@ object BillImporter {
                 return results
             }
             val sheet = workbook.getSheetAt(0) ?: return results
-
-            for (rowIndex in 0 until sheet.physicalNumberOfRows) {
-                val row = sheet.getRow(rowIndex) ?: continue
-                val firstCell = row.getCell(0)?.toString()?.trim() ?: ""
-
-                // Skip header and metadata rows
-                if (firstCell.isBlank() || firstCell == "交易时间" ||
-                    firstCell.startsWith("微信支付") || firstCell.startsWith("账单") ||
-                    firstCell.startsWith("导出") || firstCell.startsWith("共") ||
-                    firstCell.startsWith("---")
-                ) continue
-
-                // 微信账单格式: 交易时间 | 交易类型 | 交易对方 | 商品 | 收/支 | 金额(元) | 支付方式 | 当前状态 | 交易单号 | 商户单号 | 备注
-                val date = parseWechatDateCell(row.getCell(0))
-                if (date == null) continue
-                val productDesc = row.getCell(3)?.toString()?.trim() ?: ""
-                val typeStr = row.getCell(4)?.toString()?.trim() ?: ""
-                val amountStr = row.getCell(5)?.toString()?.trim()?.replace("¥", "")?.replace("￥", "")?.replace(",", "") ?: ""
-
-                val type = parseTransactionType(typeStr) ?: continue
-
-                val amount = amountStr.toDoubleOrNull() ?: continue
-                if (amount <= 0) continue
-
-                val wechatType = row.getCell(1)?.toString()?.trim() ?: ""
-                val category = wechatCategoryMap[wechatType] ?: "其他"
-                val note = productDesc.ifBlank { "$wechatType - ${row.getCell(2)?.toString()?.trim() ?: ""}" }
-
-                results.add(ParsedBill(date, amount, category, note, type))
-            }
+            results.addAll(parseWechatSheet(sheet))
             workbook.close()
+        }
+        return results
+    }
+
+    /** 解析微信账单工作表；用 POI Sheet 作为输入，便于 JVM 单测覆盖过滤规则。 */
+    internal fun parseWechatSheet(sheet: Sheet): List<ParsedBill> {
+        val results = mutableListOf<ParsedBill>()
+        for (rowIndex in 0 until sheet.physicalNumberOfRows) {
+            val row = sheet.getRow(rowIndex) ?: continue
+            val firstCell = row.getCell(0)?.toString()?.trim() ?: ""
+
+            // Skip header and metadata rows
+            if (firstCell.isBlank() || firstCell == "交易时间" ||
+                firstCell.startsWith("微信支付") || firstCell.startsWith("账单") ||
+                firstCell.startsWith("导出") || firstCell.startsWith("共") ||
+                firstCell.startsWith("---")
+            ) continue
+
+            // 微信账单格式: 交易时间 | 交易类型 | 交易对方 | 商品 | 收/支 | 金额(元) | 支付方式 | 当前状态 | 交易单号 | 商户单号 | 备注
+            val currentStatus = row.getCell(7)?.toString()?.trim() ?: ""
+            if (currentStatus in wechatExcludedStatuses) continue
+
+            val date = parseWechatDateCell(row.getCell(0))
+            if (date == null) continue
+            val productDesc = row.getCell(3)?.toString()?.trim() ?: ""
+            val typeStr = row.getCell(4)?.toString()?.trim() ?: ""
+            val amountStr = row.getCell(5)?.toString()?.trim()?.replace("¥", "")?.replace("￥", "")?.replace(",", "") ?: ""
+
+            val type = parseTransactionType(typeStr) ?: continue
+
+            val amount = amountStr.toDoubleOrNull() ?: continue
+            if (amount <= 0) continue
+
+            val wechatType = row.getCell(1)?.toString()?.trim() ?: ""
+            val category = wechatCategoryMap[wechatType] ?: "其他"
+            val note = productDesc.ifBlank { "$wechatType - ${row.getCell(2)?.toString()?.trim() ?: ""}" }
+
+            results.add(ParsedBill(date, amount, category, note, type))
         }
         return results
     }

@@ -110,4 +110,33 @@ class AlipayCsvImportTest {
         assertTrue(compact != null && dashed != null)
         assertEquals(compact!!.time, dashed!!.time)
     }
+
+    @Test
+    fun skipsClosedTransactionsInTenColumnLayout() {
+        val bills = BillImporter.parseAlipayCsvText(
+            csv(
+                tenColumnHeader,
+                "2026/11/27 9:58,数码电器,,支出,43.35,,交易关闭,,,",
+                "2026/11/27 10:02,餐饮美食,,支出,25.00,,交易成功,,,",
+                "2026/11/27 10:05,日用百货,,支出,10.00,, 交易关闭 ,,,",
+            )
+        )
+        assertEquals(1, bills.size)
+        assertEquals(25.00, bills[0].amount, 0.001)
+        assertEquals("餐饮", bills[0].category)
+    }
+
+    @Test
+    fun skipsClosedTransactionsInTwelveColumnLayout() {
+        val bills = BillImporter.parseAlipayCsvText(
+            csv(
+                twelveColumnHeader,
+                "2026/7/29 15:56,餐饮美食,肯德基,hui***@aliyun.com,KFC套餐,支出,139.2,银行卡,交易关闭,202607292300,AF100126,",
+                "2026/7/30 12:00,生活服务,维修店,shop***@example.com,维修,支出,20.0,余额宝,交易成功,202607302300,AF100127,",
+            )
+        )
+        assertEquals(1, bills.size)
+        assertEquals(20.0, bills[0].amount, 0.001)
+        assertEquals("维修", bills[0].note)
+    }
 }

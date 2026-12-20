@@ -253,6 +253,10 @@ See [CONTRIBUTING_EN.md](CONTRIBUTING_EN.md) for the full workflow, signing setu
 
 ## Recent Updates
 
+### V1.8.1 (December 2026)
+
+- **Bill import**: Alipay rows with a closed transaction status and WeChat rows marked as fully refunded are now skipped, so fully refunded payments are no longer imported.
+
 ### V1.8.0 (December 2026)
 
 - **Bank cards and accounts**: bank balance summary, credit-card repayments, repayment/transfer entries moving balances across both accounts, a vertically swipeable card stack on Home, and an earlier payment-account selector in new entries.
