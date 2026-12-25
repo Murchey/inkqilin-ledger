@@ -16,12 +16,12 @@ android {
             requireNotNull(value.toIntOrNull()?.takeIf { it in 3..2_100_000_000 }) {
                 "appVersionCode must be an integer between 3 and 2100000000"
             }
-        } ?: 20261220
+        } ?: 20261225
         versionName = providers.gradleProperty("appVersionName").orNull?.also { value ->
             require(value.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+([.-][A-Za-z0-9.-]+)?"))) {
                 "appVersionName must use a version such as 1.7.3 or 1.7.3-beta.1"
             }
-        } ?: "1.8.2"
+        } ?: "1.8.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
