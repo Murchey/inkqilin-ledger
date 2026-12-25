@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -109,6 +110,9 @@ fun normalizeGiteeRepo(input: String): String =
 fun normalizeGithubRepo(input: String): String =
     normalizeRepoPath(input, "github.com")
 
+/** 一次设置快照：普通设置 JSON，以及仅加密备份才附带的凭据 JSON。 */
+data class BackupSettingsPayload(val settingsJson: String, val secretsJson: String?)
+
 class ThemeManager(private val context: Context) {
     private val THEME_KEY = stringPreferencesKey("theme_mode")
     private val INCOME_COLOR_KEY = stringPreferencesKey("income_color")
@@ -175,29 +179,11 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
     private val LOCAL_AUTO_PASSWORD_KEY = stringPreferencesKey("local_auto_password_ciphertext")
     private val CLOUD_AUTO_PASSWORD_KEY = stringPreferencesKey("cloud_auto_password_ciphertext")
 
-    /** 备份导出时必须排除的敏感键（密钥、令牌等） */
-    private val SENSITIVE_PREF_KEYS = setOf(
-        "cos_secret_id",
-        "cos_secret_key",
-        "webdav_password_ciphertext",
-        "webdav_endpoint",
-        "webdav_username",
-        "webdav_prefix",
-        "cloud_backup_provider",
-        "ai_api_key",
-        "ocr_api_key",
-        "local_auto_password_ciphertext",
-        "cloud_auto_password_ciphertext"
-    )
+    /** 备份导出时必须排除的凭据 / 本机密文键（统一口径见 BackupSettingsCodec）。 */
+    private val SENSITIVE_PREF_KEYS = BackupSettingsCodec.SECRET_DATASTORE_KEYS
 
     /** 运行时状态不随账本设置恢复，避免新设备显示旧设备的执行记录。 */
-    private val BACKUP_RUNTIME_KEYS = setOf(
-        "local_backup_last_run",
-        "cloud_backup_last_run",
-        "local_backup_status_v2",
-        "cloud_backup_status_v2",
-        "auto_backup_error"
-    )
+    private val BACKUP_RUNTIME_KEYS = BackupSettingsCodec.RUNTIME_KEYS
 
     private val localScheduleMutex = Mutex()
     private val cloudScheduleMutex = Mutex()
@@ -216,62 +202,127 @@ private val WIDGET_SHOW_AMOUNT_KEY = booleanPreferencesKey("widget_show_amount")
         context.dataStore.edit { it.remove(AUTO_BACKUP_ERROR_KEY) }
     }
 
-    /** 导出全部应用设置为 JSON（用于备份包 app_settings.json）；**不包含任何密钥** */
-    suspend fun exportSettingsJson(): String {
-        val map = context.dataStore.data.first().asMap()
-        val json = org.json.JSONObject()
-        map.forEach { (key, value) ->
-            // 安全：密钥 / 令牌 / 自动备份密码一律不进备份包
-            if (key.name in SENSITIVE_PREF_KEYS || key.name in BACKUP_RUNTIME_KEYS) return@forEach
-            val obj = org.json.JSONObject()
-            when (value) {
-                is String -> {
-                    val safeValue =
-                        if (key.name.endsWith("_backup_schedule")) {
-                            BackupSchedule.decode(value).copy(autoPassword = "").encode()
-                        } else value
-                    obj.put("t", "s")
-                    obj.put("v", safeValue as Any)
-                }
-                is Boolean -> {
-                    obj.put("t", "b"); obj.put("v", value as Any)
-                }
-                is Int -> {
-                    obj.put("t", "i"); obj.put("v", value as Any)
-                }
-                is Long -> {
-                    obj.put("t", "l"); obj.put("v", value as Any)
-                }
-                is Float -> {
-                    obj.put("t", "f"); obj.put("v", value.toDouble() as Any)
-                }
-                is Double -> {
-                    obj.put("t", "d"); obj.put("v", value as Any)
-                }
-                else -> return@forEach
-            }
-            json.put(key.name, obj)
+    private suspend fun rawPreferenceMap(): Map<String, Any> =
+        context.dataStore.data.first().asMap().entries.associate { it.key.name to it.value }
+
+    /** 导出普通应用设置为 JSON（用于备份包 app_settings.json）；**不包含任何凭据** */
+    suspend fun exportSettingsJson(): String =
+        BackupSettingsCodec.encodeSettings(rawPreferenceMap())
+
+    /**
+     * 生成一次原子读取的设置快照。
+     * [includeSecrets] 只在整包已做 AES-GCM 加密时为 true：此时额外返回可迁移的明文凭据，
+     * 由备份层放进加密包内的 app_secrets.json；未加密备份永远拿不到凭据。
+     */
+    suspend fun exportBackupSettings(includeSecrets: Boolean): BackupSettingsPayload {
+        val preferences = context.dataStore.data.first()
+        val raw = preferences.asMap().entries.associate { it.key.name to it.value }
+        val settingsJson = BackupSettingsCodec.encodeSettings(raw)
+        val secretsJson = if (includeSecrets) {
+            BackupSettingsCodec.encodeSecrets(collectPortableSecrets(raw))
+        } else {
+            null
         }
-        return json.toString()
+        return BackupSettingsPayload(settingsJson, secretsJson)
     }
 
-    /** 从备份 JSON 恢复应用设置：合并写入，不 clear，避免旧备份缺 key 时清掉相册开关等本机配置 */
-    suspend fun importSettingsJson(raw: String) {
-        val json = org.json.JSONObject(raw)
+    /** 解密本机 Keystore 保护的凭据，转换成换机后仍可重新加密写入的明文逻辑值。 */
+    private fun collectPortableSecrets(raw: Map<String, Any>): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        BackupSettingsCodec.PLAIN_SECRET_KEYS.forEach { name ->
+            val value = raw[name] as? String
+            if (value != null) result[name] = value
+        }
+        val webDavPassword = secretStore.decrypt(raw[WEBDAV_PASSWORD_KEY.name] as? String)
+        if (webDavPassword.isNotEmpty()) {
+            result[BackupSettingsCodec.WEBDAV_PASSWORD_SECRET] = webDavPassword
+        }
+        val localAuto = decodeSchedule(
+            raw[LOCAL_BACKUP_SCHEDULE_KEY.name] as? String,
+            raw[LOCAL_AUTO_PASSWORD_KEY.name] as? String
+        ).autoPassword
+        if (localAuto.isNotEmpty()) result[BackupSettingsCodec.LOCAL_AUTO_PASSWORD_SECRET] = localAuto
+        val cloudAuto = decodeSchedule(
+            raw[CLOUD_BACKUP_SCHEDULE_KEY.name] as? String,
+            raw[CLOUD_AUTO_PASSWORD_KEY.name] as? String
+        ).autoPassword
+        if (cloudAuto.isNotEmpty()) result[BackupSettingsCodec.CLOUD_AUTO_PASSWORD_SECRET] = cloudAuto
+        return result
+    }
+
+    /**
+     * 把 [settings]（已解码的非凭据设置）与可选 [secrets] 写回 DataStore。
+     * - [fullSnapshot] = true：备份来自 v2 完整快照，先移除快照中不存在的普通设置键，保证版本级还原；
+     * - [fullSnapshot] = false：旧版 app_settings.json 走合并，避免旧包缺键时清掉本机开关；
+     * - [secrets] != null：加密包已恢复出可迁移凭据，先清掉本机旧凭据再用本机 Keystore 重新加密。
+     *   未加密 / 旧版包没有凭据，保留本机已有凭据（新设备则需用户重新填写）。
+     * 运行状态键（备份时间、状态、错误）始终由本机维护，不随快照覆盖。
+     */
+    suspend fun restoreBackupSettings(
+        settings: Map<String, Any>,
+        secrets: Map<String, String>?,
+        fullSnapshot: Boolean
+    ) {
+        val webDavCipher = secrets?.get(BackupSettingsCodec.WEBDAV_PASSWORD_SECRET)
+            ?.takeIf { it.isNotEmpty() }?.let { secretStore.encrypt(it) }
+        val localAutoCipher = secrets?.get(BackupSettingsCodec.LOCAL_AUTO_PASSWORD_SECRET)
+            ?.takeIf { it.isNotEmpty() }?.let { secretStore.encrypt(it) }
+        val cloudAutoCipher = secrets?.get(BackupSettingsCodec.CLOUD_AUTO_PASSWORD_SECRET)
+            ?.takeIf { it.isNotEmpty() }?.let { secretStore.encrypt(it) }
         context.dataStore.edit { p ->
-            val keys = json.keys()
-            while (keys.hasNext()) {
-                val name = keys.next()
-                val obj = json.optJSONObject(name) ?: continue
-                if (name in SENSITIVE_PREF_KEYS || name in BACKUP_RUNTIME_KEYS) continue
-                when (obj.optString("t")) {
-                    "s" -> p[androidx.datastore.preferences.core.stringPreferencesKey(name)] = obj.optString("v")
-                    "b" -> p[androidx.datastore.preferences.core.booleanPreferencesKey(name)] = obj.optBoolean("v")
-                    "i" -> p[androidx.datastore.preferences.core.intPreferencesKey(name)] = obj.optInt("v")
-                    "l" -> p[androidx.datastore.preferences.core.longPreferencesKey(name)] = obj.optLong("v")
-                    "f" -> p[androidx.datastore.preferences.core.floatPreferencesKey(name)] = obj.optDouble("v").toFloat()
-                    "d" -> p[androidx.datastore.preferences.core.doublePreferencesKey(name)] = obj.optDouble("v")
+            if (fullSnapshot) {
+                val removeKeys = p.asMap().keys.filter {
+                    it.name !in SENSITIVE_PREF_KEYS && it.name !in BACKUP_RUNTIME_KEYS
                 }
+                removeBackupPreferences(p, removeKeys)
+            }
+            settings.forEach { (name, value) ->
+                if (name in SENSITIVE_PREF_KEYS || name in BACKUP_RUNTIME_KEYS) return@forEach
+                putBackupPreference(p, name, value)
+            }
+            if (secrets != null) {
+                val oldSecretKeys = p.asMap().keys.filter { it.name in SENSITIVE_PREF_KEYS }
+                removeBackupPreferences(p, oldSecretKeys)
+                BackupSettingsCodec.PLAIN_SECRET_KEYS.forEach { name ->
+                    val value = secrets[name]
+                    if (value != null) p[stringPreferencesKey(name)] = value
+                }
+                if (webDavCipher != null) p[WEBDAV_PASSWORD_KEY] = webDavCipher
+                if (localAutoCipher != null) p[LOCAL_AUTO_PASSWORD_KEY] = localAutoCipher
+                if (cloudAutoCipher != null) p[CLOUD_AUTO_PASSWORD_KEY] = cloudAutoCipher
+            }
+        }
+    }
+
+    private fun removeBackupPreferences(
+        p: MutablePreferences,
+        keys: Collection<androidx.datastore.preferences.core.Preferences.Key<*>>
+    ) {
+        @Suppress("UNCHECKED_CAST")
+        keys.forEach { key ->
+            p.remove(key as androidx.datastore.preferences.core.Preferences.Key<Any>)
+        }
+    }
+
+    private fun putBackupPreference(p: MutablePreferences, name: String, value: Any) {
+        when (value) {
+            is String -> p[stringPreferencesKey(name)] = value
+            is Boolean -> p[booleanPreferencesKey(name)] = value
+            is Int -> p[intPreferencesKey(name)] = value
+            is Long -> p[longPreferencesKey(name)] = value
+            is Float -> p[floatPreferencesKey(name)] = value
+            is Double -> p[doublePreferencesKey(name)] = value
+            else -> throw IllegalArgumentException("设置项 $name 类型不支持：${value::class.java.simpleName}")
+        }
+    }
+
+    /** 从旧版 app_settings.json 合并恢复非凭据设置（不 clear，不碰本机凭据）。 */
+    suspend fun importSettingsJson(raw: String) {
+        val decoded = BackupSettingsCodec.decodeSettings(raw, allowLegacyExcludedKeys = true)
+        context.dataStore.edit { p ->
+            decoded.forEach { (name, value) ->
+                if (name in SENSITIVE_PREF_KEYS || name in BACKUP_RUNTIME_KEYS) return@forEach
+                putBackupPreference(p, name, value)
             }
         }
     }

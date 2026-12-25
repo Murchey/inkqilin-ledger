@@ -49,33 +49,27 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
+                INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "ledger_database"
                 )
                     .addMigrations(*RoomMigrations.ALL)
-                    // DELETE 时用零覆盖行内容，降低从 db 文件残留页恢复账单的可能
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) { seedDefaultWallets(db) }
-
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             runCatching { db.execSQL("PRAGMA secure_delete = ON") }
                         }
                     })
                     .build()
-                INSTANCE = instance
-                instance
+                    .also { INSTANCE = it }
             }
         }
 
-        /** 云恢复前关闭并丢弃单例，避免覆盖文件后仍使用旧连接 */
+        /** 恢复前关闭并丢弃单例。 */
         fun closeAndClear() {
             synchronized(this) {
-                try {
-                    INSTANCE?.close()
-                } catch (_: Exception) {
-                }
+                INSTANCE?.close()
                 INSTANCE = null
             }
         }

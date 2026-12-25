@@ -12,7 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,11 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cloud
@@ -280,94 +277,122 @@ fun CloudBackupScreen(
     val palette = LiquidColors.of(isDark)
     val scheme = MaterialTheme.colorScheme
 
-    Column(
+    // 整页只有这一个 LazyColumn：
+    // - 分段控件、状态提示、自动备份入口、云目标切换、备份设置卡都是普通 item，随页面一起滚出视口；
+    // - 备份记录是真正的 lazy items（稳定 key），长列表只组合视口附近的条目；
+    // - 不再使用外层 verticalScroll，也没有任何嵌套纵向滚动容器，最后一条记录可通过滚动到达。
+    val working = uiState is BackupUiState.Working
+    val hasSafety = remember(localBackups) { CloudBackupManager.hasSafetyCopy(context) }
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = LiquidSpace.PagePadding)
-            .padding(top = 8.dp, bottom = LiquidSpace.PagePadding)
-            .navigationBarsPadding()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(
+            start = LiquidSpace.PagePadding,
+            end = LiquidSpace.PagePadding,
+            top = 8.dp,
+            bottom = LiquidSpace.PagePadding
+        )
     ) {
         // 本地 / 云端分段控件：Glass 外框 + 4dp 内边距，选中块为品牌 16% 方角底（不用圆形）
-        BackupSegmentedControl(
-            labels = listOf("本地备份", "云端备份"),
-            selectedIndex = selectedTab,
-            onSelect = { index -> selectedTab = index }
-        )
+        item(key = "backup-tabs", contentType = "backup-tabs") {
+            BackupSegmentedControl(
+                labels = listOf("本地备份", "云端备份"),
+                selectedIndex = selectedTab,
+                onSelect = { index -> selectedTab = index }
+            )
+        }
 
         // 分区之间用 SectionGap（视图切换区 → 内容区）
-        Spacer(Modifier.height(LiquidSpace.SectionGap))
+        item(key = "backup-tabs-gap", contentType = "backup-spacer") {
+            Spacer(Modifier.height(LiquidSpace.SectionGap))
+        }
 
         // 公共状态提示：进度条与文案统一走品牌色 / colorScheme 语义色
         if (uiState is BackupUiState.Working) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = palette.brand,
-                trackColor = palette.brand.copy(alpha = 0.12f)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text("处理中…", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
+            item(key = "backup-progress", contentType = "backup-status") {
+                Column {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = palette.brand,
+                        trackColor = palette.brand.copy(alpha = 0.12f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("处理中…", style = LiquidType.Caption, color = scheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
         }
         when (val s = uiState) {
-            is BackupUiState.Error -> {
-                Text(s.message, color = scheme.error, style = LiquidType.Body)
-                Spacer(Modifier.height(8.dp))
+            is BackupUiState.Error -> item(key = "backup-status-error", contentType = "backup-status") {
+                Column {
+                    Text(s.message, color = scheme.error, style = LiquidType.Body)
+                    Spacer(Modifier.height(8.dp))
+                }
             }
-            is BackupUiState.Success -> {
-                Text(s.message, color = palette.brand, style = LiquidType.Body)
-                Spacer(Modifier.height(8.dp))
+            is BackupUiState.Success -> item(key = "backup-status-success", contentType = "backup-status") {
+                Column {
+                    Text(s.message, color = palette.brand, style = LiquidType.Body)
+                    Spacer(Modifier.height(8.dp))
+                }
             }
             else -> Unit
         }
 
         if (selectedTab == 0) {
-            val hasSafety = remember(localBackups) { CloudBackupManager.hasSafetyCopy(context) }
             // 自动备份入口：与设置页列表卡同一套模板（Glass 卡 + 38dp 品牌圆形图标 + 右箭头）
-            LiquidCard(
-                modifier = Modifier.fillMaxWidth(),
-                material = LiquidMaterial.Glass,
-                size = LiquidSize.Sm,
-                isDark = isDark
-            ) {
-                ListItem(
-                    headlineContent = {
-                        Text("自动备份设置", style = LiquidType.ListTitle, color = scheme.onSurface)
-                    },
-                    supportingContent = {
-                        Text(
-                            backupStatusSummary(localSchedule, localBackupStatus),
-                            style = LiquidType.Caption.tabularNumbers(),
-                            color = scheme.onSurfaceVariant
-                        )
-                    },
-                    leadingContent = { SettingsLeadingIcon(Icons.Default.Schedule) },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = scheme.onSurfaceVariant
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LiquidRadius.Xs))
-                        .clickable { onNavigateAutoBackup("local") },
-                    colors = settingsListItemColors()
-                )
+            item(key = "local-auto-backup", contentType = "backup-settings") {
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
+                ) {
+                    ListItem(
+                        headlineContent = {
+                            Text("自动备份设置", style = LiquidType.ListTitle, color = scheme.onSurface)
+                        },
+                        supportingContent = {
+                            Text(
+                                backupStatusSummary(localSchedule, localBackupStatus),
+                                style = LiquidType.Caption.tabularNumbers(),
+                                color = scheme.onSurfaceVariant
+                            )
+                        },
+                        leadingContent = { SettingsLeadingIcon(Icons.Default.Schedule) },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = scheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                            .clickable { onNavigateAutoBackup("local") },
+                        colors = settingsListItemColors()
+                    )
+                }
             }
-            Spacer(Modifier.height(LiquidSpace.CardGap))
+            item(key = "local-auto-backup-gap", contentType = "backup-spacer") {
+                Spacer(Modifier.height(LiquidSpace.CardGap))
+            }
             LocalBackupSection(
                 lastInfo = lastLocalBackupInfo,
                 backups = localBackups,
-                working = uiState is BackupUiState.Working,
+                working = working,
                 hasSafetyCopy = hasSafety,
                 onBackupNow = { pendingBackup = PendingBackup.Local },
                 onRefresh = { refreshLocalList() },
-                onRestore = { restoreConfirm = RestoreConfirm.Local(it) },
-                onDelete = { deleteLocalTarget = it },
+                // working 时记录内的按钮已禁用，这里再兜底一层，避免陈旧点击打开冲突对话框。
+                onRestore = { if (!working) restoreConfirm = RestoreConfirm.Local(it) },
+                onDelete = { if (!working) deleteLocalTarget = it },
                 onExport = { file ->
-                    exportTarget = file
-                    exportLauncher.launch(file.name)
+                    if (!working) {
+                        exportTarget = file
+                        exportLauncher.launch(file.name)
+                    }
                 },
                 onRestoreSafety = { showSafetyRestoreConfirm = true },
                 onShowFileInfo = {
@@ -387,94 +412,104 @@ fun CloudBackupScreen(
             )
         } else {
             // 自动备份入口：与设置页列表卡同一套模板（Glass 卡 + 38dp 品牌圆形图标 + 右箭头）
-            LiquidCard(
-                modifier = Modifier.fillMaxWidth(),
-                material = LiquidMaterial.Glass,
-                size = LiquidSize.Sm,
-                isDark = isDark
-            ) {
-                ListItem(
-                    headlineContent = {
-                        Text("自动备份设置", style = LiquidType.ListTitle, color = scheme.onSurface)
-                    },
-                    supportingContent = {
-                        Text(
-                            backupStatusSummary(cloudSchedule, cloudBackupStatus, providerConfigured),
-                            style = LiquidType.Caption.tabularNumbers(),
-                            color = scheme.onSurfaceVariant
-                        )
-                    },
-                    leadingContent = { SettingsLeadingIcon(Icons.Default.Schedule) },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = scheme.onSurfaceVariant
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LiquidRadius.Xs))
-                        .clickable { onNavigateAutoBackup("cloud") },
-                    colors = settingsListItemColors()
-                )
-            }
-            Spacer(Modifier.height(LiquidSpace.CardGap))
-            Text("手动与自动云备份目标", style = LiquidType.CardTitle, color = scheme.onSurface)
-            Spacer(Modifier.height(8.dp))
-            // 云服务目标：同样是品牌方角分段（选中 16% 底 + 品牌字色），enabled 语义与回调保持原样
-            BackupSegmentedControl(
-                labels = CloudBackupProvider.entries.map { it.label },
-                selectedIndex = CloudBackupProvider.entries.indexOf(provider),
-                enabled = uiState !is BackupUiState.Working,
-                onSelect = { index -> viewModel.setCloudBackupProvider(CloudBackupProvider.entries[index]) }
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 次操作：方形品牌 chip（LiquidRadius.Xs + 品牌 14% 底），替代原来的 TextButton
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(LiquidRadius.Xs))
-                        .background(palette.brand.copy(alpha = 0.14f))
-                        .clickable { showCosSettings = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            item(key = "cloud-auto-backup", contentType = "backup-settings") {
+                LiquidCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    material = LiquidMaterial.Glass,
+                    size = LiquidSize.Sm,
+                    isDark = isDark
                 ) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = palette.brand
+                    ListItem(
+                        headlineContent = {
+                            Text("自动备份设置", style = LiquidType.ListTitle, color = scheme.onSurface)
+                        },
+                        supportingContent = {
+                            Text(
+                                backupStatusSummary(cloudSchedule, cloudBackupStatus, providerConfigured),
+                                style = LiquidType.Caption.tabularNumbers(),
+                                color = scheme.onSurfaceVariant
+                            )
+                        },
+                        leadingContent = { SettingsLeadingIcon(Icons.Default.Schedule) },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = scheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(LiquidRadius.Xs))
+                            .clickable { onNavigateAutoBackup("cloud") },
+                        colors = settingsListItemColors()
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("COS 设置", style = LiquidType.Chip, color = palette.brand)
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(LiquidRadius.Xs))
-                        .background(palette.brand.copy(alpha = 0.14f))
-                        .clickable { showWebDavSettings = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Cloud,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = palette.brand
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("WebDAV 设置", style = LiquidType.Chip, color = palette.brand)
                 }
             }
-            Spacer(Modifier.height(LiquidSpace.CardGap))
+            item(key = "cloud-auto-backup-gap", contentType = "backup-spacer") {
+                Spacer(Modifier.height(LiquidSpace.CardGap))
+            }
+            item(key = "cloud-targets", contentType = "backup-settings") {
+                Column {
+                    Text("手动与自动云备份目标", style = LiquidType.CardTitle, color = scheme.onSurface)
+                    Spacer(Modifier.height(8.dp))
+                    // 云服务目标：同样是品牌方角分段（选中 16% 底 + 品牌字色），enabled 语义与回调保持原样
+                    BackupSegmentedControl(
+                        labels = CloudBackupProvider.entries.map { it.label },
+                        selectedIndex = CloudBackupProvider.entries.indexOf(provider),
+                        enabled = !working,
+                        onSelect = { index -> viewModel.setCloudBackupProvider(CloudBackupProvider.entries[index]) }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 次操作：方形品牌 chip（LiquidRadius.Xs + 品牌 14% 底），替代原来的 TextButton
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(palette.brand.copy(alpha = 0.14f))
+                                .clickable { showCosSettings = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = palette.brand
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("COS 设置", style = LiquidType.Chip, color = palette.brand)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(LiquidRadius.Xs))
+                                .background(palette.brand.copy(alpha = 0.14f))
+                                .clickable { showWebDavSettings = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Cloud,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = palette.brand
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("WebDAV 设置", style = LiquidType.Chip, color = palette.brand)
+                        }
+                    }
+                }
+            }
+            item(key = "cloud-targets-gap", contentType = "backup-spacer") {
+                Spacer(Modifier.height(LiquidSpace.CardGap))
+            }
             if (provider == CloudBackupProvider.WEBDAV) {
                 WebDavBackupSection(
                     config = webDavConfig,
                     lastInfo = lastCloudBackupInfo,
                     backups = webDavBackups,
                     loading = isLoadingCloudList,
-                    working = uiState is BackupUiState.Working,
+                    working = working,
                     onBackup = { pendingBackup = PendingBackup.WebDav },
                     onRefresh = { refreshWebDavList() },
                     onRestore = { restoreConfirm = RestoreConfirm.WebDav(it.path, webDavConfig) },
@@ -487,7 +522,7 @@ fun CloudBackupScreen(
                     lastInfo = lastCloudBackupInfo,
                     backups = cloudBackups,
                     isLoadingList = isLoadingCloudList,
-                    working = uiState is BackupUiState.Working,
+                    working = working,
                     onBackupNow = { pendingBackup = PendingBackup.Cloud },
                     onRefresh = { refreshCloudList() },
                     onRestore = { restoreConfirm = RestoreConfirm.Cloud(it) },
@@ -591,10 +626,10 @@ fun CloudBackupScreen(
         }
         AlertDialog(
             onDismissRequest = { restoreConfirm = null },
-            title = { Text("恢复将覆盖当前账本") },
+            title = { Text("恢复将覆盖当前应用数据") },
             text = {
                 Column {
-                    Text("将使用备份「$label」替换本地数据库。恢复完成后需要关闭应用再打开。")
+                    Text("将使用备份「$label」恢复账本数据库、相册图片、首页背景图与应用设置。\n恢复前会自动保存一份完整安全副本；恢复完成后需要关闭应用再打开。")
                     Spacer(Modifier.height(12.dp))
                     if (localLooksEncrypted) {
                         Text(
@@ -605,7 +640,7 @@ fun CloudBackupScreen(
                         Spacer(Modifier.height(8.dp))
                     } else {
                         Text(
-                            "若为加密备份，请填写密码；未加密可留空。",
+                            "若为加密备份，请填写密码；未加密可留空。\n注意：未加密备份不含凭据，原机已有凭据会保留，换机后需重新填写。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -622,10 +657,12 @@ fun CloudBackupScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                // working 时禁止再次确认恢复，避免与正在进行的备份 / 导入 / 删除并发。
+                Button(enabled = !working, onClick = {
                     val confirmRef = confirm
                     restoreConfirm = null
-                    val pwd = restorePassword.trim().toCharArray()
+                    // 与备份时输入的密码逐字符一致，不能 trim：首尾空格也是用户口令的一部分。
+                    val pwd = restorePassword.toCharArray()
                     val pwdOrNull = if (pwd.isEmpty()) null else pwd
                     uiState = BackupUiState.Working
                     scope.launch {
@@ -721,7 +758,8 @@ fun CloudBackupScreen(
             title = { Text("删除本地备份") },
             text = { Text("确定删除 ${target.name}？此操作不可撤销。") },
             confirmButton = {
-                Button(onClick = {
+                // working 时禁止再次确认删除，避免用户点开对话框后与其它处理并发。
+                Button(enabled = !working, onClick = {
                     val ok = CloudBackupManager.deleteLocalBackup(target)
                     deleteLocalTarget = null
                     uiState = if (ok && !target.exists()) {
@@ -743,10 +781,10 @@ fun CloudBackupScreen(
             onDismissRequest = { showSafetyRestoreConfirm = false },
             title = { Text("从安全副本恢复") },
             text = {
-                Text("将用最近一次「恢复操作前」自动保存的库文件覆盖当前账本。仅当你确认当前数据异常时使用。完成后会关闭应用。")
+                Text("将用最近一次「恢复操作前」自动保存的完整安全副本（数据库、相册图片、首页背景图、设置与凭据）覆盖当前应用状态。仅当你确认当前数据异常时使用。完成后会关闭应用。")
             },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = !working, onClick = {
                     showSafetyRestoreConfirm = false
                     uiState = BackupUiState.Working
                     scope.launch {

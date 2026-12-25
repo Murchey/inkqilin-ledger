@@ -90,7 +90,9 @@ internal fun BackupPasswordDialog(
         text = {
             Column {
                 Text(
-                    "可选择是否为备份包设置密码。加密使用 AES-256，忘记密码将无法恢复。",
+                    "备份包含账本数据库、相册图片、首页背景图和普通设置。\n" +
+                        "未加密备份不会写入云存储凭据、AI / OCR 密钥和自动备份口令；" +
+                        "需要换机无损恢复全部设置与凭据，请勾选「加密备份」（AES-256）。忘记密码将无法恢复。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

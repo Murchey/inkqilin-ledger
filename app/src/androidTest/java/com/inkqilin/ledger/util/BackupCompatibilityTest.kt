@@ -9,6 +9,10 @@ import com.inkqilin.ledger.data.AppDatabase
 import com.inkqilin.ledger.data.Transaction
 import com.inkqilin.ledger.data.TransactionType
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -86,5 +90,52 @@ class BackupCompatibilityTest {
             CloudBackupManager.prepareRestoreDatabase(context, ByteArray(128), null)
             fail("Corrupt database must be rejected")
         } catch (_: Exception) { }
+    }
+
+    @Test fun liveSnapshotWaitsForTransactionAndKeepsAutoincrementState() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sqlite = AppDatabase.getDatabase(context).openHelper.writableDatabase
+        val writerStarted = CountDownLatch(1)
+        val snapshotStarted = CountDownLatch(1)
+        val tag = UUID.randomUUID().toString()
+        val insert = "INSERT INTO transactions (amount, category, note, date, type, currency) VALUES (5, 'snapshot', ?, 1, 'EXPENSE', 'CNY')"
+        val writer = async(Dispatchers.IO) {
+            sqlite.beginTransactionNonExclusive()
+            try {
+                sqlite.execSQL(insert, arrayOf("$tag-first"))
+                writerStarted.countDown()
+                check(snapshotStarted.await(10, TimeUnit.SECONDS))
+                sqlite.execSQL(insert, arrayOf("$tag-second"))
+                sqlite.execSQL(insert, arrayOf("$tag-deleted"))
+                val sequence = sqlite.query("SELECT seq FROM sqlite_sequence WHERE name = 'transactions'").use {
+                    check(it.moveToFirst()); it.getLong(0)
+                }
+                sqlite.execSQL("DELETE FROM transactions WHERE note = ?", arrayOf("$tag-deleted"))
+                sqlite.setTransactionSuccessful()
+                sequence
+            } finally { sqlite.endTransaction() }
+        }
+        val snapshot = async(Dispatchers.IO) {
+            check(writerStarted.await(10, TimeUnit.SECONDS))
+            snapshotStarted.countDown()
+            CloudBackupManager.captureConsistentDatabase(context)
+        }
+        val expectedSequence = writer.await()
+        val restored = File.createTempFile("snapshot_verified_", ".db", context.cacheDir)
+        try {
+            restored.writeBytes(snapshot.await())
+            SQLiteDatabase.openDatabase(restored.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT note FROM transactions WHERE note LIKE ? ORDER BY note", arrayOf("$tag%" )).use { cursor ->
+                    val notes = buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                    assertEquals(listOf("$tag-first", "$tag-second"), notes)
+                }
+                db.rawQuery("SELECT seq FROM sqlite_sequence WHERE name = 'transactions'", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(expectedSequence, cursor.getLong(0))
+                }
+            }
+        } finally {
+            SQLiteDatabase.deleteDatabase(restored)
+        }
     }
 }
